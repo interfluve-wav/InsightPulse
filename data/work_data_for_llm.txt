@@ -1,0 +1,20 @@
+PERIOD: 2026-06-09 to 2026-06-13
+--- LINEAR (leads pipeline) ---
+Completed (converted): 3561 | In Progress (unconverted): 5679 | Blocked: 0
+
+Notable items:
+  Enterprise leads (top 5 by ICP score):
+  - Lead #631268 | ICP=79 | Lead Add Form | Olark Chat Conversation
+  - Lead #594369 | ICP=76 | Lead Add Form | Email Opened
+  - Lead #651812 | ICP=74 | Lead Add Form | Page Visited on Website
+  - Lead #651935 | ICP=73 | Lead Add Form | SMS Sent
+  - Lead #643901 | ICP=73 | Lead Add Form | SMS Sent
+
+--- GITHUB ---
+No PRs this week (pipeline work in progress)
+
+--- NOTION ---
+No wiki updates this week
+
+--- STRIPE ---
+MRR: $12,400 | New customers: 3561 | Churned: 0
