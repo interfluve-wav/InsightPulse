@@ -178,9 +178,10 @@ def run_score_leads(csv_path: str) -> bool:
     results = df.apply(lambda row: compute_icp_score(row), axis=1, result_type="expand")
     df["icp_score"] = results[0]
 
-    # Drop empty scores (rows with no recognised signals)
+    # Fill empty scores (rows with no recognised signals) with 0
     empty = df["icp_score"].isna()
     if empty.any():
+        df.loc[empty, "icp_score"] = 0.0
         print(f"   ⚠️  {empty.sum()} rows with no recognised signals — scored as 0")
 
     print(f"   Score range: {df['icp_score'].min():.0f} – {df['icp_score'].max():.0f}")
