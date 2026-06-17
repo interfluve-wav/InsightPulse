@@ -21,8 +21,11 @@ def _get(env_var: str, default: Optional[str] = None) -> Optional[str]:
 
 
 # ---------- LLM ----------
+LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "fireworks")  # fireworks | mistral | groq
 LLM_MODEL: str = os.getenv("LLM_MODEL", "deepseek-v3")
 FIREWORKS_API_KEY: Optional[str] = _get("FIREWORKS_API_KEY")
+MISTRAL_API_KEY: Optional[str] = _get("MISTRAL_API_KEY")
+GROQ_API_KEY: Optional[str] = _get("GROQ_API_KEY")
 
 # ---------- Date range ----------
 def get_week_range() -> tuple[datetime, datetime]:
@@ -47,8 +50,11 @@ class SourceConfig:
 @dataclass
 class Config:
     # LLM
+    llm_provider: str = LLM_PROVIDER  # fireworks | mistral | groq
     llm_model: str = LLM_MODEL
     fireworks_api_key: Optional[str] = FIREWORKS_API_KEY
+    mistral_api_key: Optional[str] = MISTRAL_API_KEY
+    groq_api_key: Optional[str] = GROQ_API_KEY
 
     # Sources
     linear: SourceConfig = field(

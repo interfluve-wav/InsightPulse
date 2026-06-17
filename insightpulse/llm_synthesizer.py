@@ -1,7 +1,7 @@
 """
 InsightPulse — LLM Synthesizer
 
-Calls Fireworks AI (or OpenAI-compatible API) to synthesize structured updates.
+Supports Fireworks AI, Mistral, and Groq via provider routing.
 """
 from __future__ import annotations
 
@@ -18,10 +18,13 @@ from insightpulse.prompts import FALLBACK_PROMPT, RISK_EXTRACTION_PROMPT, SYNTHE
 
 logger = logging.getLogger(__name__)
 
-# Fireworks AI compatible base URL
+# ----- Provider endpoints -----
 FIREWORKS_BASE = "https://api.fireworks.ai/inference/v1"
+MISTRAL_BASE = "https://api.mistral.ai/v1"
+GROQ_BASE = "https://api.groq.com/openai/v1"
 
 
+# ----- Fireworks -----
 def _call_fireworks(
     messages: list[dict],
     model: str,
@@ -41,22 +44,21 @@ def _call_fireworks(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
-
     resp = requests.post(url, headers=headers, json=payload, timeout=30)
     resp.raise_for_status()
-    data = resp.json()
-    return data["choices"][0]["message"]["content"]
+    return resp.json()["choices"][0]["message"]["content"]
 
 
-def _call_openai_compatible(
+# ----- Mistral -----
+def _call_mistral(
     messages: list[dict],
-    base_url: str,
-    api_key: str,
     model: str,
+    api_key: str,
     temperature: float = 0.7,
     max_tokens: int = 800,
 ) -> str:
-    """Call any OpenAI-compatible endpoint (Fireworks, Groq, etc.)."""
+    """Call Mistral AI chat completion."""
+    url = f"{MISTRAL_BASE}/chat/completions"
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -67,8 +69,32 @@ def _call_openai_compatible(
         "temperature": temperature,
         "max_tokens": max_tokens,
     }
+    resp = requests.post(url, headers=headers, json=payload, timeout=30)
+    resp.raise_for_status()
+    return resp.json()["choices"][0]["message"]["content"]
 
-    resp = requests.post(f"{base_url.rstrip('/')}/chat/completions", headers=headers, json=payload, timeout=30)
+
+# ----- Groq -----
+def _call_groq(
+    messages: list[dict],
+    model: str,
+    api_key: str,
+    temperature: float = 0.7,
+    max_tokens: int = 800,
+) -> str:
+    """Call Groq chat completion (OpenAI-compatible endpoint)."""
+    url = f"{GROQ_BASE}/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+    resp = requests.post(url, headers=headers, json=payload, timeout=30)
     resp.raise_for_status()
     return resp.json()["choices"][0]["message"]["content"]
 
@@ -102,17 +128,10 @@ def _format_work_data(data: AggregatedData) -> str:
 
 def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
     """
-    Main entry point. Takes aggregated data, calls LLM, returns structured update.
+    Main entry point. Routes to Fireworks, Mistral, or Groq based on config.llm_provider.
     """
     if config is None:
         config = load_config()
-
-    api_key = config.fireworks_api_key
-    if not api_key:
-        raise ValueError(
-            "No Fireworks API key found. Set FIREWORKS_API_KEY in your .env file. "
-            "Get one at https://fireworks.ai"
-        )
 
     work_data_str = _format_work_data(data)
 
@@ -131,19 +150,47 @@ def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
         {"role": "user", "content": prompt},
     ]
 
-    logger.info("Calling LLM (%s) for synthesis...", config.llm_model)
+    logger.info("Calling LLM provider=%s model=%s", config.llm_provider, config.llm_model)
 
     try:
-        raw_output = _call_fireworks(
-            messages=messages,
-            model=config.llm_model,
-            api_key=api_key,
-            temperature=0.7,
-            max_tokens=800,
-        )
+        if config.llm_provider == "mistral":
+            if not config.mistral_api_key:
+                raise ValueError(
+                    "MISTRAL_API_KEY not set. Set it in your .env file or switch LLM_PROVIDER to 'fireworks'."
+                )
+            raw_output = _call_mistral(
+                messages=messages,
+                model=config.llm_model or "mistral-small-latest",
+                api_key=config.mistral_api_key,
+                temperature=0.7,
+                max_tokens=800,
+            )
+        elif config.llm_provider == "groq":
+            if not config.groq_api_key:
+                raise ValueError(
+                    "GROQ_API_KEY not set. Set it in your .env file or switch LLM_PROVIDER to 'fireworks'."
+                )
+            raw_output = _call_groq(
+                messages=messages,
+                model=config.llm_model or "llama-3.3-70b-versatile",
+                api_key=config.groq_api_key,
+                temperature=0.7,
+                max_tokens=800,
+            )
+        else:  # fireworks (default)
+            if not config.fireworks_api_key:
+                raise ValueError(
+                    "FIREWORKS_API_KEY not set. Set it in your .env file, or set LLM_PROVIDER=mistral / groq."
+                )
+            raw_output = _call_fireworks(
+                messages=messages,
+                model=config.llm_model or "deepseek-v3",
+                api_key=config.fireworks_api_key,
+                temperature=0.7,
+                max_tokens=800,
+            )
     except Exception as exc:
         logger.error("LLM call failed: %s", exc)
-        # Return a minimal fallback update rather than crashing
         return SynthesizedUpdate(
             highlights=["[Update pending — data collection in progress]"],
             risks=["No material risks this week."],
@@ -151,9 +198,7 @@ def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
             raw_email_body="Generation failed. Check data pipeline.",
         )
 
-    # Parse the structured output from LLM
     update = _parse_synthesis(raw_output, has_real_data)
-
     return update
 
 
