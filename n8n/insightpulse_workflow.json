@@ -1,0 +1,147 @@
+{
+  "name": "InsightPulse — Weekly Stakeholder Update",
+  "nodes": [
+    {
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [250, 300],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cron",
+              "expression": ["0 8 * * 5"]
+            }
+          ]
+        }
+      },
+      "notes": "Fires every Friday at 8am. Change expression to match your timezone."
+    },
+    {
+      "name": "Data Aggregator (Python)",
+      "type": "n8n-nodes-base.pythonFunction",
+      "position": [500, 300],
+      "parameters": {
+        "pythonCode": "import sys\nimport json\nsys.path.insert(0, '/path/to/InsightPulse')\nfrom insightpulse.data_aggregator import aggregate, load_config\n\nconfig = load_config()\ndata = aggregate(config)\nreturn json.dumps(data.to_dict(), default=str)"
+      },
+      "notes": "Runs data_aggregator.py. Update the sys.path if running on a different machine."
+    },
+    {
+      "name": "LLM Synthesize",
+      "type": "@n8n/n8n-nodes-langchain.chainLLM",
+      "position": [750, 300],
+      "parameters": {
+        "mode": "structured",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "You are a senior product operations analyst. Given a week's worth of work outputs from multiple tools, write a concise async stakeholder update.\n\nOUTPUT FORMAT:\nHIGHLIGHTS\n• 2-5 bullets\n\nRISKS\n• 1-4 bullets\n\nNEXT WEEK\n• 2-4 bullets\n\nRules: Max 250 words total. Include specific identifiers. Write for a VP."
+            },
+            {
+              "role": "user",
+              "content": "={{ $json.raw_work_data }}"
+            }
+          ]
+        },
+        "model": "gpt-4o"
+      },
+      "notes": "Uses n8n's LangChain integration. Replace with Fireworks node if available in your n8n version."
+    },
+    {
+      "name": "Format Email",
+      "type": "n8n-nodes-base.set",
+      "position": [1000, 300],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "name": "subject",
+              "value": "=Weekly Update — Week of {{ $now.format('MMM DD') }}"
+            },
+            {
+              "name": "body",
+              "value": "={{ $json.llm_output }}"
+            },
+            {
+              "name": "recipients",
+              "value": "={{ $env.EMAIL_RECIPIENTS }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "notes": "Formats the LLM output into subject + body. EMAIL_RECIPIENTS set in n8n credentials."
+    },
+    {
+      "name": "Send Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "position": [1250, 300],
+      "parameters": {
+        "operation": "send",
+        "fromEmail": "={{ $env.GMAIL_FROM }}",
+        "to": "={{ $json.recipients }}",
+        "subject": "={{ $json.subject }}",
+        "body": "={{ $json.body }}",
+        "bodyContentType": "plain"
+      },
+      "notes": "Sends the formatted email via Gmail. Requires Gmail credentials in n8n."
+    },
+    {
+      "name": "Log to Notion",
+      "type": "n8n-nodes-base.notion",
+      "position": [1250, 500],
+      "parameters": {
+        "operation": "append",
+        "pageId": "={{ $env.NOTION_LOG_PAGE_ID }}",
+        "content": "={{ $json.body }}",
+        "title": "={{ $json.subject }}"
+      },
+      "notes": "Appends this week's update to the Notion log page. Requires Notion credentials."
+    },
+    {
+      "name": "Slack Notification (optional)",
+      "type": "n8n-nodes-base.slack",
+      "position": [1250, 700],
+      "parameters": {
+        "operation": "postMessage",
+        "channel": "={{ $env.SLACK_CHANNEL || '#team-updates' }}",
+        "text": "={{ $json.body }}"
+      },
+      "notes": "Optional: posts to Slack. Set SLACK_CHANNEL in n8n credentials."
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [{ "node": "Data Aggregator (Python)" }]
+      ]
+    },
+    "Data Aggregator (Python)": {
+      "main": [
+        [{ "node": "LLM Synthesize" }]
+      ]
+    },
+    "LLM Synthesize": {
+      "main": [
+        [{ "node": "Format Email" }]
+      ]
+    },
+    "Format Email": {
+      "main": [
+        [{ "node": "Send Gmail" }],
+        [{ "node": "Log to Notion" }],
+        [{ "node": "Slack Notification (optional)" }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": ["insightpulse", "automation", "weekly-update", "llm"]
+}

@@ -1,0 +1,45 @@
+# Byte-compiled / optimized
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Environment files — NEVER commit .env
+.env
+.env.local
+.env.production
+
+# Data outputs (regenerate at runtime)
+data/aggregated_output.json
+data/*.json
+
+# Streamlit
+.streamlit/secrets.toml
+
+# macOS
+.DS_Store
+*.icloud
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Logs
+*.log
+logs/
+
+# Coverage
+htmlcov/
+.coverage
+.pytest_cache/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
