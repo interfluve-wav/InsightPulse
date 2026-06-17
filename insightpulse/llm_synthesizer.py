@@ -12,7 +12,7 @@ from pathlib import Path
 
 import requests
 
-from insightpulse.config import FIREWORKS_API_KEY, LLM_MODEL, load_config
+from insightpulse.config import load_config
 from insightpulse.models import AggregatedData, SynthesizedUpdate
 from insightpulse.prompts import FALLBACK_PROMPT, RISK_EXTRACTION_PROMPT, SYNTHESIS_PROMPT
 
@@ -230,8 +230,8 @@ if __name__ == "__main__":
 
     raw = json.loads(data_path.read_text())
     data = AggregatedData(
-        period_start=_parse_dt(raw["period_start"]),
-        period_end=_parse_dt(raw["period_end"]),
+        period_start=config.period_start,
+        period_end=config.period_end,
         sources={},  # simplified for CLI
     )
 

@@ -12,7 +12,7 @@ from typing import Optional
 
 import requests
 
-from insightpulse.config import NOTION_API_KEY, NOTION_LOG_PAGE_ID, load_config
+from insightpulse.config import load_config
 
 logger = logging.getLogger(__name__)
 
@@ -20,10 +20,9 @@ NOTION_BASE = "https://api.notion.com/v1"
 NOTION_VERSION = "2022-06-28"
 
 
-def _notion_headers(api_key: Optional[str] = None) -> dict:
-    key = api_key or NOTION_API_KEY
+def _notion_headers(api_key: str) -> dict:
     return {
-        "Authorization": f"Bearer {key}",
+        "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
         "Notion-Version": NOTION_VERSION,
     }
@@ -51,12 +50,13 @@ def log_to_notion(
     Returns:
         The created Notion page ID if successful, None otherwise.
     """
-    pid = page_id or NOTION_LOG_PAGE_ID
+    config = load_config()
+    pid = page_id or config.notion.page_id
     if not pid:
         logger.warning("No NOTION_LOG_PAGE_ID configured — skipping Notion log")
         return None
 
-    key = api_key or NOTION_API_KEY
+    key = api_key or config.notion.api_key
     if not key:
         logger.warning("No NOTION_API_KEY configured — skipping Notion log")
         return None
@@ -113,17 +113,13 @@ def log_to_notion(
     ]
 
     try:
-        # Create the page
         create_url = f"{NOTION_BASE}/pages"
         payload = {
             "parent": {"page_id": pid},
             "properties": {
                 "title": {
                     "title": [
-                        {
-                            "type": "text",
-                            "text": {"content": f"Week of {week_date}"},
-                        }
+                        {"type": "text", "text": {"content": f"Week of {week_date}"}},
                     ]
                 }
             },
@@ -134,8 +130,7 @@ def log_to_notion(
         resp.raise_for_status()
         result = resp.json()
 
-        page_url = result.get("url", "")
-        logger.info("Notion page created: %s", page_url)
+        logger.info("Notion page created: %s", result.get("url", ""))
         return result.get("id")
 
     except requests.HTTPError as exc:
@@ -151,7 +146,8 @@ def create_log_database(parent_page_id: str, api_key: Optional[str] = None) -> O
     Create a new Notion database under parent_page_id for logging InsightPulse updates.
     Returns the database ID.
     """
-    key = api_key or NOTION_API_KEY
+    config = load_config()
+    key = api_key or config.notion.api_key
     if not key:
         raise ValueError("NOTION_API_KEY required to create a database")
 
@@ -163,19 +159,27 @@ def create_log_database(parent_page_id: str, api_key: Optional[str] = None) -> O
         "properties": {
             "Name": {"title": {}},
             "Week Of": {"date": {}},
-            "Sources": {"multi_select": {"options": [
-                {"name": "Linear", "color": "blue"},
-                {"name": "GitHub", "color": "gray"},
-                {"name": "Notion", "color": "default"},
-                {"name": "Stripe", "color": "green"},
-                {"name": "Slack", "color": "purple"},
-            ]}},
+            "Sources": {
+                "multi_select": {
+                    "options": [
+                        {"name": "Linear", "color": "blue"},
+                        {"name": "GitHub", "color": "gray"},
+                        {"name": "Notion", "color": "default"},
+                        {"name": "Stripe", "color": "green"},
+                        {"name": "Slack", "color": "purple"},
+                    ]
+                }
+            },
             "Highlights Count": {"number": {"format": "number"}},
-            "Status": {"select": {"options": [
-                {"name": "Sent", "color": "green"},
-                {"name": "Draft", "color": "yellow"},
-                {"name": "Failed", "color": "red"},
-            ]}},
+            "Status": {
+                "select": {
+                    "options": [
+                        {"name": "Sent", "color": "green"},
+                        {"name": "Draft", "color": "yellow"},
+                        {"name": "Failed", "color": "red"},
+                    ]
+                }
+            },
         },
     }
 

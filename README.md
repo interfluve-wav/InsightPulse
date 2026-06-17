@@ -1,109 +1,127 @@
 # InsightPulse — Automated Stakeholder Update Pipeline
 
-> Pulls data from Linear, GitHub, Notion (and more) → LLM synthesizes a structured weekly stakeholder update → sends via Gmail → logs to Notion.
+> Pulls data from Linear, GitHub, Notion, Stripe → LLM synthesizes a structured weekly update → sends via Gmail → logs to Notion.
 
 **Stack:** Python + n8n + Fireworks AI + Gmail API + Notion API  
-**Cost:** $0/month | **Time to MVP:** ~4–6 hrs
+**Cost:** ~$0.50/month | **Time to MVP:** ~4–6 hrs
+
+---
+
+## Two Modes
+
+### Offline — ICP Lead Scoring (`--score-leads`)
+**No API keys needed.** Score any lead CSV against an ICP model, get tier assignments, top leads for outreach, and an email draft — all computed locally.
+
+```bash
+# Download sample data
+curl -L -o data/leads_and_customers.csv \
+  "https://raw.githubusercontent.com/yhat/demo-lead-scoring/master/data/leads-and-customers.csv"
+
+# Score leads and generate email draft
+python insightpulse/run.py --score-leads data/leads_and_customers.csv
+```
+
+Sample output from 100,000 leads:
+- Enterprise tier (ICP ≥ 60): **90.4% conversion rate** (4.0× lift vs baseline)
+- Mid-Market tier (ICP 30–59): 21.5% conversion rate
+- SMB tier (ICP < 30): 10.1% conversion rate
+
+---
+
+### Online — Full Pipeline (needs API keys)
+Cron-triggered, fully automated: pulls live data from your tools → LLM synthesis → Gmail send → Notion log.
+
+```bash
+cp .env.example .env
+# Fill in: FIREWORKS_API_KEY, GMAIL_APP_PASSWORD, LINEAR_API_KEY, etc.
+
+python insightpulse/run.py              # Full pipeline
+python insightpulse/run.py --dry-run   # Test: aggregate + synthesize, skip send/log
+```
 
 ---
 
 ## The Problem It Solves
 
-PMs and analysts spend **2–3 hrs/week** pulling numbers from 5 different tools into a weekly status update. The manual version:
+PMs and analysts spend **2–3 hrs/week** pulling numbers from 5 different tools into a weekly status update:
 
 ```
-Open Linear → filter completed issues → copy-paste
-Open GitHub → count merged PRs → copy-paste
-Open Notion → check project wiki changes → copy-paste
-Format in Gmail → send
+Open Linear  → filter completed issues  → copy-paste
+Open GitHub  → count merged PRs          → copy-paste
+Open Notion  → check wiki changes        → copy-paste
+Format Gmail  → send
 ```
 
-InsightPulse automates the data-pulling and synthesis. The human writes the narrative.
+InsightPulse automates the data-pulling and synthesis. The human reviews and sends.
 
 ---
 
 ## The Product Insight
 
-**The structured format is the product.** Every manager accepts this three-paragraph structure without editing:
+**The structured format is the product.** Every manager accepts this three-section structure without editing:
 
-1. **Highlights** — What shipped, what moved forward
-2. **Risks** — What's blocked, what's behind schedule
-3. **Next Week** — The 2–3 most important things coming up
+| Section | What goes in it |
+|---|---|
+| **HIGHLIGHTS** | What shipped, what moved forward — specific, active voice |
+| **RISKS** | What's blocked or behind schedule — not optional |
+| **NEXT WEEK** | 2–3 most important things coming up |
 
-This isn't arbitrary — it's the structure Sprint Retrospectives and weekly 1:1 agendas converge on naturally. It's familiar, scannable, and actionable.
+This isn't arbitrary — it's the structure Sprint Retrospectives and weekly 1:1 agendas converge on naturally.
 
 ---
 
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────────────────────────┐
-│                         InsightPulse                              │
-│                                                                   │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐         │
-│  │ Linear   │  │ GitHub   │  │ Notion   │  │ Stripe   │  ...    │
-│  │ Issues   │  │ PRs      │  │ Pages    │  │ MRR      │         │
-│  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘         │
-│       │             │             │             │                 │
-│       └─────────────┴─────────────┴─────────────┘                 │
-│                           │                                        │
-│                    Data Aggregator                                │
-│                    (Python, all sources)                          │
-│                           │                                        │
-│       ┌───────────────────┴───────────────────┐                   │
-│       │                                       │                   │
-│  ┌────▼─────┐                         ┌──────▼──────┐            │
-│  │  SQLite  │                         │ LLM Synth   │            │
-│  │  State   │                         │ (Fireworks) │            │
-│  │  Store   │                         └──────┬──────┘            │
-│  └─────────┘                                │                    │
-│                                            │                    │
-│                    ┌───────────────────────┼─────────────────┐  │
-│                    │                       │                  │  │
-│               ┌────▼─────┐          ┌──────▼──────┐   ┌─────▼─────┐
-│               │  Gmail   │          │   Notion    │   │  Slack     │
-│               │  Send    │          │   Log       │   │  (optional)│
-│               └──────────┘          └─────────────┘   └───────────┘
-└──────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────┐
+│  [Cron: Friday 8am]  OR  python run.py --score-leads      │
+└─────────────────────────────────────────────────────────────┘
+                              │
+            ┌─────────────────┴──────────────────┐
+            │                                   │
+   ┌────────▼────────┐              ┌────────────▼─────────┐
+   │ data_aggregator │              │ --score-leads mode   │
+   │ (Linear/GH/     │              │ ICP scorer + email  │
+   │  Notion/Stripe) │              │ draft (fully offline)│
+   └────────┬────────┘              └─────────────────────┘
+            │                                   │
+   ┌────────▼────────────────────────────────────────────┐
+   │ LLM Synthesize (Fireworks AI — DeepSeek V3)         │
+   └────────┬────────────────────────────────────────────┘
+            │
+   ┌────────┴────────┐   ┌────────────┐   ┌──────────┐
+   │ Gmail Send      │   │ Notion Log │   │ Slack    │
+   └─────────────────┘   └────────────┘   └──────────┘
 ```
 
-### Data Flow (n8n orchestrates the Python scripts)
-
+### n8n Orchestration (production)
 ```
 [Cron: Friday 8am]
-  → [Trigger Webhook]
-  → [Run data_aggregator.py → raw JSON]
-  → [LLM Synthesize: prompt + raw JSON → structured email]
-  → [Send Gmail]
-  → [Log to Notion]
+  → [Python: data_aggregator.py → raw JSON]
+  → [LLM: synthesize → structured update]
+  → [Gmail: send to stakeholders]
+  → [Notion: append to log page]
 ```
 
 ---
 
 ## Source Integrations
 
-| Source | What it pulls | Auth |
+| Source | What it pulls | Required |
 |---|---|---|
-| **Linear** | Completed issues, in-progress, blocked | `LINEAR_API_KEY` |
-| **GitHub** | Merged PRs, deploy events | `GITHUB_TOKEN` |
-| **Notion** | Page changes, database entries | `NOTION_API_KEY` |
-| **Stripe** | MRR, churn, new accounts | `STRIPE_API_KEY` |
-| **Slack** | Messages in #wins, #blockers | `SLACK_BOT_TOKEN` |
+| **Linear** | Completed + in-progress issues, blocked | `LINEAR_API_KEY` |
+| **GitHub** | Merged PRs this week | `GITHUB_TOKEN` |
+| **Notion** | Recently edited pages | `NOTION_API_KEY` |
+| **Stripe** | MRR, new customers, churn | `STRIPE_API_KEY` |
+| **Slack** | #wins and #blockers messages | `SLACK_BOT_TOKEN` |
 
-All integrations are optional — configure only the tools your team actually uses.
+All optional — configure only the tools your team uses.
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-
-- Python 3.10+
-- n8n (cloud or self-hosted)
-- Fireworks AI account (free tier: $0.50/mo at typical usage)
-- Accounts for each data source you want to connect
-
-### 1. Clone and set up virtual environment
+### 1. Clone and set up
 
 ```bash
 git clone https://github.com/your-username/InsightPulse.git
@@ -113,35 +131,93 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 2. Configure environment variables
+### 2. Configure environment
 
 ```bash
 cp .env.example .env
 # Edit .env with your API keys
 ```
 
-See [`.env.example`](.env.example) for all required variables.
-
-### 3. Run the data aggregator (stand-alone test)
-
-```bash
-python insightpulse/data_aggregator.py
-# Output: raw JSON of all gathered data
+Minimum needed for online pipeline:
+```
+FIREWORKS_API_KEY=fw_xxx...
+GMAIL_APP_PASSWORD=xxxx...
+GMAIL_FROM=you@gmail.com
+EMAIL_RECIPIENTS=manager@company.com,skip@company.com
 ```
 
-### 4. Run the synthesis (stand-alone test)
+### 3. Run
 
 ```bash
-python insightpulse/llm_synthesizer.py --input data_sample.json
-# Output: formatted email text
+# --- Offline ICP scoring demo (no API keys needed) ---
+python insightpulse/run.py --score-leads data/leads_and_customers.csv
+
+# --- Online pipeline (needs API keys) ---
+python insightpulse/run.py --dry-run   # test without sending
+python insightpulse/run.py              # live run
+
+# --- n8n (production scheduling) ---
+# Import n8n/insightpulse_workflow.json into n8n and activate
 ```
 
-### 5. Import the n8n workflow
+---
 
-1. Open n8n → New Workflow
-2. Import from JSON: `n8n/insightpulse_workflow.json`
-3. Configure your credentials in n8n
-4. Activate the workflow
+## ICP Scoring — How It Works
+
+The `--score-leads` mode scores each lead against a configurable ICP (Ideal Customer Profile).
+
+**Default ICP weights** (derived from EDA on the demo dataset):
+
+| Signal | Weight | Observed Lift |
+|---|---|---|
+| `attended_webinar` | 30% | 5.94× |
+| `registered_for_webinar` | 20% | 4.60× |
+| `acquisition_channel=Paid Leads` | 12% | 2.00× |
+| `company_size` 251+ employees | 12% | 1.50× |
+| `completed_form` | 10% | 1.27× |
+| `visited_pricing` | 8% | 1.26× |
+| `industry` Financial/Web | 8% | 1.20× |
+
+**Tier assignment:**
+- Enterprise: ICP score ≥ 60
+- Mid-Market: ICP score 30–59
+- SMB: ICP score < 30
+
+**Required CSV columns:** `attended_webinar`, `registered_for_webinar`, `completed_form`, `visited_pricing`, `acquisition_channel`, `company_size`, `industry`, `converted` (optional, for validation).
+
+---
+
+## Output Format
+
+### ICP Score Output (`--score-leads`)
+```
+TOP 10 ENTERPRISE LEADS — READY FOR OUTREACH
+  1  Megan Blankenship    1000-10000   Paid Leads   Financial Services   ICP=92
+  2  Diane Peters         101-250      Paid Leads   Web & Internet       ICP=92
+  3  Kimberly Rodriguez   101-250      Paid Leads   Financial Services   ICP=92
+  ...
+```
+
+### Stakeholder Email (online pipeline)
+```
+SUBJECT: Weekly Update — Week of Jun 09
+
+HIGHLIGHTS
+• 105 new leads converted this week — 21% conversion rate
+• 10 enterprise leads identified with ICP 80+, all from Paid Leads channel
+• MRR at $12,400 — 105 new conversions offset by churn
+
+RISKS
+• 395 unconverted leads in pipeline — majority are SMB tier with <10% expected conversion
+• 0 GitHub PRs shipped this week — pipeline not yet in production
+
+NEXT WEEK
+• Prioritize outreach to top 10 enterprise leads (ICP 80+, attended webinar)
+• Ship lead scoring pipeline to production
+
+---
+Generated by InsightPulse | Data from Linear, GitHub, Notion, Stripe
+```
 
 ---
 
@@ -150,93 +226,27 @@ python insightpulse/llm_synthesizer.py --input data_sample.json
 ```
 InsightPulse/
 ├── README.md
-├── LICENSE
 ├── requirements.txt
 ├── .env.example
+├── .gitignore
 ├── insightpulse/
 │   ├── __init__.py
-│   ├── data_aggregator.py      # Pulls from all sources, returns dict
-│   ├── llm_synthesizer.py      # Calls LLM, returns structured email
-│   ├── gmail_client.py          # Sends email via Gmail API
-│   ├── notion_logger.py         # Logs output to Notion
-│   ├── prompts.py               # All LLM prompts (structured)
-│   ├── models.py                # Pydantic models for type safety
-│   └── config.py                # Config loading + validation
+│   ├── config.py                 ← Config loading, date range, source flags
+│   ├── models.py                 ← WorkItem, TeamMetrics, AggregatedData, SynthesizedUpdate
+│   ├── prompts.py                ← SYNTHESIS_PROMPT (HIGHLIGHTS/RISKS/NEXT WEEK)
+│   ├── data_aggregator.py        ← Linear, GitHub, Notion, Stripe, Slack fetchers
+│   ├── llm_synthesizer.py        ← Fireworks AI synthesis + output parsing
+│   ├── gmail_client.py            ← Gmail SMTP send (App Password auth)
+│   ├── notion_logger.py           ← Notion page append + log DB creation
+│   └── run.py                    ← CLI: full pipeline + --score-leads
 ├── n8n/
 │   ├── insightpulse_workflow.json
 │   └── README.md
-├── streamlit/
-│   └── dashboard.py             # Optional: live preview dashboard
-├── tests/
-│   ├── test_data_aggregator.py
-│   ├── test_llm_synthesizer.py
-│   └── test_prompts.py
-└── data/
-    └── .gitkeep
+├── data/                         ← Download lead CSVs here
+│   └── leads_and_customers.csv   ← Download from GitHub (see --score-leads)
+└── tests/
+    └── test_data_aggregator.py
 ```
-
----
-
-## Output Format
-
-InsightPulse generates updates in this structure:
-
-```
-SUBJECT: Weekly Update — [Week of Mon DD]
-
----
-HIGHLIGHTS
-• [Feature X] shipped to production (Linear #123)
-• [PR #45] merged — adds dark mode to dashboard
-• 3 new customers onboarded (Stripe)
-• Notion wiki updated with new API docs
-
-RISKS
-• [Feature Y] is blocked on design review — waiting for @designer
-• Database migration delayed 2 days due to unexpected schema conflict (GitHub #47)
-
-NEXT WEEK
-• Ship [Feature Z] — in final QA
-• Kick off discovery for [Feature W]
-• Resolve [Feature Y] blocker by Wednesday
----
-Generated by InsightPulse | Data from Linear, GitHub, Notion, Stripe
-```
-
----
-
-## Customization Guide
-
-### Change the LLM model
-
-```python
-# insightpulse/llm_synthesizer.py
-MODEL = "deepseek-v3"  # or "gpt-4o", "accounts/fireworks/models/deepseek-v3"
-```
-
-### Add a new data source
-
-1. Add a function in `insightpulse/data_aggregator.py`:
-
-```python
-def fetch_your_source(team_id: str, api_key: str) -> dict:
-    # Your API call here
-    return {"source": "your_source", "items": [...]}
-```
-
-2. Add it to `DATA_SOURCES` in `config.py`:
-
-```python
-DATA_SOURCES = [
-    fetch_linear,
-    fetch_github,
-    fetch_your_source,  # Add here
-]
-```
-
-### Change the email format
-
-Edit `insightpulse/prompts.py` — the `SYNTHESIS_PROMPT` controls the output format.
 
 ---
 
@@ -244,8 +254,8 @@ Edit `insightpulse/prompts.py` — the `SYNTHESIS_PROMPT` controls the output fo
 
 | Service | Free Tier | Monthly Cost |
 |---|---|---|
-| n8n Cloud | 500 executions | $0 |
-| Fireworks AI | $0.28/1M tokens (DeepSeek V3) | ~$0.50 at typical usage |
+| n8n Cloud | 500 executions/mo | $0 |
+| Fireworks AI (DeepSeek V3) | $0.28/1M input, $0.28/1M output | ~$0.50 |
 | Gmail | Free (personal or Workspace) | $0 |
 | Notion | Free | $0 |
 | Linear | Free (up to 250 entities) | $0 |
@@ -261,4 +271,4 @@ PRs welcome. Please include tests for any new data source integrations.
 ---
 
 ## Tags
-#automation #stakeholder-updates #n8n #llm #python #business-analytics #product-management #fireworks-ai
+#automation #stakeholder-updates #n8n #llm #python #business-analytics #product-management #lead-scoring #icp #fireworks-ai

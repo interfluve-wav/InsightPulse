@@ -14,9 +14,12 @@ ENV/
 .env.local
 .env.production
 
-# Data outputs (regenerate at runtime)
-data/aggregated_output.json
-data/*.json
+# Lead datasets (download separately from:
+# https://raw.githubusercontent.com/yhat/demo-lead-scoring/master/data/leads-and-customers.csv)
+data/leads_and_customers.csv
+data/leads_and_customers_scored.csv
+data/leads_scored.csv
+data/*.csv
 
 # Streamlit
 .streamlit/secrets.toml
@@ -43,3 +46,7 @@ htmlcov/
 dist/
 build/
 *.egg-info/
+
+# React frontend
+frontend/node_modules/
+frontend/dist/
