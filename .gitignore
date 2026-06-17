@@ -18,8 +18,11 @@ ENV/
 # https://raw.githubusercontent.com/yhat/demo-lead-scoring/master/data/leads-and-customers.csv)
 data/leads_and_customers.csv
 data/leads_and_customers_scored.csv
-data/leads_scored.csv
+data/kaggle_leads.csv
+data/kaggle_leads_scored.csv
 data/*.csv
+!examples/kaggle_leads_sample.csv
+!examples/yhat_leads_sample.csv
 
 # Streamlit
 .streamlit/secrets.toml
