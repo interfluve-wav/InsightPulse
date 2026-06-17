@@ -17,4 +17,4 @@ No PRs this week (pipeline work in progress)
 No wiki updates this week
 
 --- STRIPE ---
-MRR: $12,400 | New customers: 3561 | Churned: 0
+MRR: N/A (Stripe not connected — configure STRIPE_API_KEY in .env)

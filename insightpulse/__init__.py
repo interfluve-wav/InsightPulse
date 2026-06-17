@@ -1,5 +1,7 @@
-"""InsightPulse — __init__."""
-from insightpulse.config import load_config
-from insightpulse.models import AggregatedData, SynthesizedUpdate, WorkItem
+"""InsightPulse — __init__.
 
-__all__ = ["load_config", "AggregatedData", "SynthesizedUpdate", "WorkItem"]
+Exposes the public API. Import this rather than sub-modules directly.
+"""
+from __future__ import annotations
+
+__all__ = []

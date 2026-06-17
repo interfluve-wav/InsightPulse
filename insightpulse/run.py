@@ -1,32 +1,26 @@
 """
-InsightPulse — CLI Runner
+InsightPulse CLI Runner
 
 Usage:
-  python insightpulse/run.py              # Full pipeline: aggregate → synthesize → send email → log to Notion
-  python insightpulse/run.py --dry-run   # Aggregate + synthesize only (no email/Notion)
-  python insightpulse/run.py --score-leads  # ICP-score a lead CSV and print top leads + email draft
+  python -m insightpulse.run                # Full pipeline: aggregate → synthesize → send email → log to Notion
+  python -m insightpulse.run --dry-run     # Aggregate + synthesize only (no email/Notion)
+  python -m insightpulse.run --score-leads <csv>   # ICP-score a lead CSV (offline demo)
+
+Note: run.py is also the __main__ entry for `python -m insightpulse`.
 """
 from __future__ import annotations
 
 import argparse
-import json
 import logging
 import sys
 from pathlib import Path
 
 import pandas as pd
 
-from insightpulse import load_config
-from insightpulse.data_aggregator import aggregate
-from insightpulse.gmail_client import send_email
-from insightpulse.llm_synthesizer import synthesize
-from insightpulse.notion_logger import log_to_notion
-
 logger = logging.getLogger(__name__)
 
-
 # ============================================================
-# ICP Scoring — offline lead scoring demo
+# ICP Scoring — works fully offline, no API keys needed
 # ============================================================
 
 # ICP weights for the yhat/demo-lead-scoring dataset (100k leads)
@@ -42,16 +36,15 @@ ICP_WEIGHTS_YHAT = {
 
 # ICP weights for the Kaggle "Lead Scoring X Education" dataset (9,240 leads)
 ICP_WEIGHTS_KAGGLE = {
-    # Binary / categorical signals
-    "working_professional": 0.20,      # Working Professional =91.6% conv vs 37% overall
-    "lead_quality_high": 0.15,        # High in Relevance = 94.7% conv
-    "lead_add_form": 0.15,            # Lead Add Form = 92.5% conv
-    "welingak_reference": 0.10,        # Welingak Website/Reference = 90%+ conv
-    "had_phone_conversation": 0.10,   # Had a Phone Conversation = 73.3% conv
-    "sms_sent": 0.08,                 # SMS Sent = 62.9% conv (active engagement)
-    "total_time_website_high": 0.12,  # More time = more engaged
-    "total_visits_high": 0.05,        # More visits = more engaged
-    "activity_score_high": 0.05,      # Higher Asymmetrique score = stronger profile
+    "working_professional": 0.20,
+    "lead_quality_high": 0.15,
+    "lead_add_form": 0.15,
+    "welingak_reference": 0.10,
+    "had_phone_conversation": 0.10,
+    "sms_sent": 0.08,
+    "total_time_website_high": 0.12,
+    "total_visits_high": 0.05,
+    "activity_score_high": 0.05,
 }
 
 
@@ -93,19 +86,6 @@ def _score_yhat(row: pd.Series) -> tuple[float, dict]:
 
 
 def _score_kaggle(row: pd.Series) -> tuple[float, dict]:
-    """
-    Score a lead from the Kaggle Lead Scoring dataset.
-    Available signals with proven conversion lift:
-      - Working Professional: 91.6% conv (vs 38.5% baseline)
-      - High in Relevance / Might be (Lead Quality): 94.7% / 75.6%
-      - Lead Add Form: 92.5%
-      - Welingak Website / Reference: 98.6% / 91.8%
-      - Had a Phone Conversation: 73.3%
-      - SMS Sent: 62.9%
-      - Total Time on Website (continuous)
-      - TotalVisits (continuous)
-      - Asymmetrique Activity Score (continuous)
-    """
     signals = {}
     score = 0.0
     w = ICP_WEIGHTS_KAGGLE
@@ -119,7 +99,7 @@ def _score_kaggle(row: pd.Series) -> tuple[float, dict]:
     is_hq = float(lq == "High in Relevance")
     is_mq = float(lq == "Might be")
     score += w["lead_quality_high"] * is_hq
-    score += w["lead_quality_high"] * 0.5 * is_mq  # partial credit for "Might be"
+    score += w["lead_quality_high"] * 0.5 * is_mq
     signals["lead_quality_high"] = bool(is_hq or is_mq)
 
     origin = str(row.get("Lead Origin", ""))
@@ -140,7 +120,6 @@ def _score_kaggle(row: pd.Series) -> tuple[float, dict]:
     signals["had_phone_conversation"] = bool(is_pho)
     signals["sms_sent"] = bool(is_sms)
 
-    # Continuous: Total Time on Website — normalise by max ~2500
     try:
         time_secs = float(row.get("Total Time Spent on Website", 0) or 0)
         score += w["total_time_website_high"] * min(time_secs / 1000, 1.0)
@@ -148,7 +127,6 @@ def _score_kaggle(row: pd.Series) -> tuple[float, dict]:
     except (ValueError, TypeError):
         signals["total_time_website_high"] = False
 
-    # Continuous: TotalVisits — normalise by max ~20
     try:
         visits = float(row.get("TotalVisits", 0) or 0)
         score += w["total_visits_high"] * min(visits / 10, 1.0)
@@ -156,7 +134,6 @@ def _score_kaggle(row: pd.Series) -> tuple[float, dict]:
     except (ValueError, TypeError):
         signals["total_visits_high"] = False
 
-    # Continuous: Asymmetrique Activity Score — normalise by max ~20
     try:
         a_score = float(row.get("Asymmetrique Activity Score", 0) or 0)
         score += w["activity_score_high"] * min(a_score / 15, 1.0)
@@ -177,32 +154,34 @@ def compute_icp_score(row: pd.Series) -> tuple[float, dict]:
     raise ValueError(f"Unknown dataset format. Columns: {list(row.index[:8])}...")
 
 
-def assign_tier(score: float) -> str:
-    if score >= 60:
-        return "enterprise"
-    elif score >= 30:
-        return "mid-market"
-    return "smb"
-
-
 def run_score_leads(csv_path: str) -> bool:
     """ICP-score a lead CSV and print summary + top leads + email draft."""
     print(f"📊 Loading leads from: {csv_path}")
     df = pd.read_csv(csv_path, low_memory=False)
     print(f"   Loaded {len(df):,} leads\n")
 
-    # Detect dataset format
     fmt = _detect_dataset(df)
     print(f"🔍 Dataset format: {fmt}")
 
-    # Normalise the converted column name (both datasets have it)
     if "Converted" in df.columns:
-        df["converted"] = df["Converted"].astype(str).str.strip().map({"1": 1, "0": 0, "yes": 1, "no": 0})
+        df["converted"] = (
+            df["Converted"].astype(str).str.strip().map({"1": 1, "0": 0, "yes": 1, "no": 0})
+        )
 
-    # Compute ICP score
+    # Drop output columns from a previous scoring run so they don't get treated as signals
+    for col in ["icp_score", "tier"]:
+        if col in df.columns:
+            df.drop(columns=[col], inplace=True)
+            print(f"   ℹ️  Dropped pre-existing '{col}' column (will be recomputed)")
+
     print("🎯 Computing ICP scores...")
     results = df.apply(lambda row: compute_icp_score(row), axis=1, result_type="expand")
     df["icp_score"] = results[0]
+
+    # Drop empty scores (rows with no recognised signals)
+    empty = df["icp_score"].isna()
+    if empty.any():
+        print(f"   ⚠️  {empty.sum()} rows with no recognised signals — scored as 0")
 
     print(f"   Score range: {df['icp_score'].min():.0f} – {df['icp_score'].max():.0f}")
     print(f"   Mean: {df['icp_score'].mean():.1f}  |  Median: {df['icp_score'].median():.1f}\n")
@@ -239,7 +218,6 @@ def run_score_leads(csv_path: str) -> bool:
     unconverted_ent = df[(df["converted"] == 0) & (df["tier"] == "enterprise")]
 
     if fmt == "kaggle":
-        # Kaggle: use Lead Number, Lead Origin, Lead Source, Last Activity
         top_leads = unconverted_ent.nlargest(10, "icp_score")[
             ["Lead Number", "Lead Origin", "Lead Source", "Last Activity", "What is your current occupation", "icp_score"]
         ]
@@ -252,7 +230,6 @@ def run_score_leads(csv_path: str) -> bool:
                 f"{str(row['Lead Source'])[:20]:<20} {str(row['Last Activity'])[:25]:<25} {row['icp_score']:>5.0f}"
             )
     else:
-        # yhat: use name, mail, company_size, acquisition_channel, industry
         top_leads = unconverted_ent.nlargest(10, "icp_score")[
             ["name", "mail", "company_size", "acquisition_channel", "industry", "icp_score"]
         ]
@@ -280,7 +257,6 @@ def run_score_leads(csv_path: str) -> bool:
         print(f"  SMS Sent:             {ent['Last Activity'].eq('SMS Sent').mean():.1%}")
         print()
 
-    # Work data for email synthesis
     new_leads = df
     converted = new_leads[new_leads["converted"] == 1]
     enterprise = new_leads[new_leads["tier"] == "enterprise"]
@@ -313,20 +289,20 @@ No PRs this week (pipeline work in progress)
 No wiki updates this week
 
 --- STRIPE ---
-MRR: $12,400 | New customers: {len(converted)} | Churned: 0
+MRR: N/A (Stripe not connected — configure STRIPE_API_KEY in .env)
 """
     Path("data/work_data_for_llm.txt").write_text(work_data.strip())
     print(f"📄 Work data saved to: data/work_data_for_llm.txt")
 
-    # Simulated email draft
+    # Simulated email draft — Stripe MRR only shown when Stripe is connected
+    mrr_line = ""  # offline demo: no Stripe data
     email_draft = f"""
 SUBJECT: Weekly Update — Week of Jun 09
 
 HIGHLIGHTS
 • {len(converted)} new leads converted this week — {len(converted)/len(new_leads):.1%} conversion rate across {len(new_leads):,} new leads
-• {len(enterprise)} enterprise leads identified — {enterprise['converted'].sum():.0f} already converted
-• Top enterprise cohort: Lead #{int(top_ent.iloc[0]['Lead Number'])} and {len(top_ent)-1} others with ICP 50+
-• MRR at $12,400 — {len(converted)} new conversions offset by standard churn
+• {len(enterprise)} enterprise leads identified — {int(enterprise['converted'].sum()):.0f} already converted
+• Top enterprise cohort: Lead #{int(top_ent.iloc[0]['Lead Number'])} and {len(top_ent)-1} others with ICP 50+{mrr_line}
 
 RISKS
 • {len(new_leads)-len(converted)} unconverted leads in pipeline — majority are SMB tier
@@ -346,8 +322,15 @@ Generated by InsightPulse | Data from {fmt} lead dataset ({len(df):,} records)
     print("=" * 60)
     print(email_draft)
 
-    # Save scored CSV
-    out_csv = csv_path.replace(".csv", "_scored.csv")
+    # Save scored CSV — strip any existing _scored suffix to avoid double-stacking
+    # e.g. kaggle_leads_scored.csv → kaggle_leads_scored.csv (already scored, overwrite is fine)
+    #      leads.csv → leads_scored.csv
+    base = Path(csv_path).stem
+    if base.endswith("_scored"):
+        stem = base[:-7]
+    else:
+        stem = base
+    out_csv = str(Path(csv_path).parent / f"{stem}_scored.csv")
     df.to_csv(out_csv, index=False)
     print(f"\n✅ Saved scored leads → {out_csv}  ({len(df):,} rows)")
 
@@ -355,17 +338,26 @@ Generated by InsightPulse | Data from {fmt} lead dataset ({len(df):,} records)
 
 
 # ============================================================
-# Main pipeline
+# Full pipeline — only imported/loaded when running live mode
 # ============================================================
 
-def run_pipeline(dry_run: bool = False) -> bool:
+def _run_pipeline(dry_run: bool = False) -> bool:
     """
     Run the full InsightPulse pipeline:
     1. Aggregate data from all configured sources
     2. Synthesize via LLM
     3. Send email
     4. Log to Notion
+
+    Imports are deferred so --score-leads works without API keys / dotenv.
     """
+    # Deferred imports — require pip install -r requirements.txt
+    from insightpulse.config import load_config
+    from insightpulse.data_aggregator import aggregate
+    from insightpulse.gmail_client import send_email
+    from insightpulse.llm_synthesizer import synthesize
+    from insightpulse.notion_logger import log_to_notion
+
     config = load_config()
 
     # Step 1: Aggregate
@@ -386,7 +378,7 @@ def run_pipeline(dry_run: bool = False) -> bool:
     except ValueError as exc:
         if "FIREWORKS_API_KEY" in str(exc):
             print("⚠️  No FIREWORKS_API_KEY — skipping live synthesis")
-            print("   Use: python insightpulse/run.py --score-leads  to demo offline")
+            print("   Use: python -m insightpulse.run --score-leads  to demo offline")
             return False
         raise
 
@@ -442,6 +434,6 @@ if __name__ == "__main__":
     if args.score_leads:
         success = run_score_leads(args.score_leads)
     else:
-        success = run_pipeline(dry_run=args.dry_run)
+        success = _run_pipeline(dry_run=args.dry_run)
 
     sys.exit(0 if success else 1)
