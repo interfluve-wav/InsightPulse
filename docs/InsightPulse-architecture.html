@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InsightPulse Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .diagram-container { background: rgba(15, 23, 42, 0.5); border-radius: 1rem; border: 1px solid #1e293b; padding: 1.5rem; overflow-x: auto; }
+    svg { width: 100%; min-width: 900px; display: block; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 2rem; }
+    .card { background: rgba(15, 23, 42, 0.5); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-header { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem; }
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.cyan { background: #22d3ee; } .card-dot.emerald { background: #34d399; }
+    .card-dot.violet { background: #a78bfa; } .card-dot.amber { background: #fbbf24; }
+    .card-dot.rose { background: #fb7185; }
+    .card h3 { font-size: 0.875rem; font-weight: 600; }
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; }
+    .card li { margin-bottom: 0.375rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="header-row">
+      <div class="pulse-dot"></div>
+      <h1>InsightPulse Architecture</h1>
+    </div>
+    <p class="subtitle">AI-Powered Stakeholder Update Pipeline — Auto-generates weekly updates from 5+ data sources</p>
+  </div>
+
+  <div class="diagram-container">
+    <svg viewBox="0 0 1100 780">
+      <defs>
+        <marker id="arr" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="#64748b" />
+        </marker>
+        <marker id="arr-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" />
+        </marker>
+        <marker id="arr-emerald" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+        </marker>
+        <marker id="arr-amber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24" />
+        </marker>
+        <marker id="arr-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+          <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa" />
+        </marker>
+        <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" stroke-width="0.5"/>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="url(#grid)" />
+
+      <!-- ===== BOUNDARIES ===== -->
+      <!-- Local / Dev boundary -->
+      <rect x="20" y="20" width="1060" height="740" rx="14" fill="rgba(30,41,59,0.2)" stroke="#334155" stroke-width="1" stroke-dasharray="6,4"/>
+      <text x="32" y="40" fill="#64748b" font-size="10" font-weight="600">LOCAL / DEV</text>
+
+      <!-- Data Sources Region -->
+      <rect x="30" y="55" width="240" height="370" rx="10" fill="rgba(251,191,36,0.04)" stroke="#fbbf24" stroke-width="1" stroke-dasharray="8,4"/>
+      <text x="42" y="73" fill="#fbbf24" font-size="9" font-weight="600">DATA SOURCES</text>
+
+      <!-- Pipeline Core -->
+      <rect x="310" y="55" width="440" height="500" rx="10" fill="rgba(34,211,238,0.04)" stroke="#22d3ee" stroke-width="1" stroke-dasharray="8,4"/>
+      <text x="322" y="73" fill="#22d3ee" font-size="9" font-weight="600">INSIGHTPULSE PIPELINE</text>
+
+      <!-- Output / Notifications -->
+      <rect x="790" y="55" width="280" height="200" rx="10" fill="rgba(52,211,153,0.04)" stroke="#34d399" stroke-width="1" stroke-dasharray="8,4"/>
+      <text x="802" y="73" fill="#34d399" font-size="9" font-weight="600">OUTPUTS</text>
+
+      <!-- ===== DATA SOURCE NODES ===== -->
+      <!-- GitHub -->
+      <rect x="40" y="90" width="110" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="95" y="115" fill="white" font-size="11" font-weight="600" text-anchor="middle">GitHub</text>
+      <text x="95" y="131" fill="#94a3b8" font-size="8" text-anchor="middle">Issues, PRs, Commits</text>
+
+      <!-- Linear -->
+      <rect x="160" y="90" width="100" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="210" y="115" fill="white" font-size="11" font-weight="600" text-anchor="middle">Linear</text>
+      <text x="210" y="131" fill="#94a3b8" font-size="8" text-anchor="middle">Issues, Cycles</text>
+
+      <!-- Notion -->
+      <rect x="40" y="165" width="110" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="95" y="190" fill="white" font-size="11" font-weight="600" text-anchor="middle">Notion</text>
+      <text x="95" y="206" fill="#94a3b8" font-size="8" text-anchor="middle">Docs, Pages</text>
+
+      <!-- Stripe -->
+      <rect x="160" y="165" width="100" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="210" y="190" fill="white" font-size="11" font-weight="600" text-anchor="middle">Stripe</text>
+      <text x="210" y="206" fill="#94a3b8" font-size="8" text-anchor="middle">MRR, Churn</text>
+
+      <!-- Slack -->
+      <rect x="40" y="240" width="220" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="150" y="265" fill="white" font-size="11" font-weight="600" text-anchor="middle">Slack</text>
+      <text x="150" y="281" fill="#94a3b8" font-size="8" text-anchor="middle">Messages, Channels</text>
+
+      <!-- CSV / File -->
+      <rect x="40" y="315" width="220" height="60" rx="6" fill="rgba(15,23,42,0.8)" stroke="#fbbf24" stroke-width="1.5"/>
+      <text x="150" y="340" fill="white" font-size="11" font-weight="600" text-anchor="middle">CSV / Lead DB</text>
+      <text x="150" y="356" fill="#94a3b8" font-size="8" text-anchor="middle">kaggle_leads.csv · yhat · custom</text>
+
+      <!-- .env config -->
+      <rect x="40" y="390" width="220" height="28" rx="4" fill="rgba(136,19,55,0.3)" stroke="#fb7185" stroke-width="1"/>
+      <text x="150" y="407" fill="#fb7185" font-size="8" text-anchor="middle">⚙ .env — API keys & config</text>
+
+      <!-- ===== PIPELINE CORE ===== -->
+      <!-- data_aggregator -->
+      <rect x="320" y="90" width="200" height="55" rx="6" fill="rgba(8,51,68,0.6)" stroke="#22d3ee" stroke-width="1.5"/>
+      <text x="420" y="112" fill="white" font-size="11" font-weight="600" text-anchor="middle">data_aggregator.py</text>
+      <text x="420" y="128" fill="#94a3b8" font-size="8" text-anchor="middle">Fetches + normalizes all sources</text>
+
+      <!-- Arrow: sources → aggregator -->
+      <line x1="260" y1="105" x2="318" y2="117" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="260" y1="118" x2="318" y2="118" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+      <line x1="260" y1="131" x2="318" y2="118" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Arrow: CSV → aggregator -->
+      <path d="M 260 345 L 295 345 Q 310 345 310 330 L 310 140 Q 310 125 325 125 L 318 125" fill="none" stroke="#64748b" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- llm_synthesizer -->
+      <rect x="320" y="180" width="200" height="75" rx="6" fill="rgba(6,78,59,0.6)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="420" y="202" fill="white" font-size="11" font-weight="600" text-anchor="middle">llm_synthesizer.py</text>
+      <text x="420" y="217" fill="#94a3b8" font-size="8" text-anchor="middle">Fireworks · Mistral · Groq</text>
+      <text x="420" y="231" fill="#fbbf24" font-size="8" text-anchor="middle">DeepSeek V3 / Mistral Small</text>
+
+      <!-- Arrow: aggregator → synthesizer -->
+      <line x1="420" y1="145" x2="420" y2="178" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arr-cyan)"/>
+      <text x="435" y="163" fill="#64748b" font-size="8">JSON</text>
+
+      <!-- prompts.py -->
+      <rect x="320" y="280" width="200" height="40" rx="4" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="420" y="305" fill="white" font-size="10" font-weight="500" text-anchor="middle">prompts.py — Weekly Update Template</text>
+
+      <!-- Arrow: prompts → synthesizer -->
+      <line x1="420" y1="320" x2="420" y2="255" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arr-violet)"/>
+
+      <!-- models.py (pydantic) -->
+      <rect x="320" y="345" width="200" height="40" rx="4" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1.5"/>
+      <text x="420" y="370" fill="white" font-size="10" font-weight="500" text-anchor="middle">models.py — Pydantic Data Models</text>
+
+      <!-- config.py -->
+      <rect x="320" y="400" width="200" height="40" rx="4" fill="rgba(136,19,55,0.4)" stroke="#fb7185" stroke-width="1.5"/>
+      <text x="420" y="425" fill="white" font-size="10" font-weight="500" text-anchor="middle">config.py — .env + LLM Provider Routing</text>
+
+      <!-- gmail_client -->
+      <rect x="540" y="180" width="200" height="55" rx="6" fill="rgba(8,51,68,0.6)" stroke="#22d3ee" stroke-width="1.5"/>
+      <text x="640" y="202" fill="white" font-size="11" font-weight="600" text-anchor="middle">gmail_client.py</text>
+      <text x="640" y="218" fill="#94a3b8" font-size="8" text-anchor="middle">SMTP — Sends to stakeholders</text>
+
+      <!-- notion_logger -->
+      <rect x="540" y="260" width="200" height="55" rx="6" fill="rgba(8,51,68,0.6)" stroke="#22d3ee" stroke-width="1.5"/>
+      <text x="640" y="282" fill="white" font-size="11" font-weight="600" text-anchor="middle">notion_logger.py</text>
+      <text x="640" y="298" fill="#94a3b8" font-size="8" text-anchor="middle">Notion API — Logs updates to wiki</text>
+
+      <!-- Arrow: synthesizer → gmail -->
+      <line x1="520" y1="205" x2="538" y2="205" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-emerald)"/>
+      <!-- Arrow: synthesizer → notion -->
+      <path d="M 520 217 L 535 217 Q 545 217 545 230 L 545 252 Q 545 260 538 260 L 538 260" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-emerald)"/>
+
+      <!-- ===== OUTPUT NODES ===== -->
+      <!-- Gmail output -->
+      <rect x="800" y="90" width="130" height="55" rx="6" fill="rgba(15,23,42,0.8)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="865" y="112" fill="white" font-size="11" font-weight="600" text-anchor="middle">Gmail</text>
+      <text x="865" y="128" fill="#94a3b8" font-size="8" text-anchor="middle">Weekly stakeholder email</text>
+
+      <!-- Notion output -->
+      <rect x="940" y="90" width="130" height="55" rx="6" fill="rgba(15,23,42,0.8)" stroke="#34d399" stroke-width="1.5"/>
+      <text x="1005" y="112" fill="white" font-size="11" font-weight="600" text-anchor="middle">Notion</text>
+      <text x="1005" y="128" fill="#94a3b8" font-size="8" text-anchor="middle">Logged update page</text>
+
+      <!-- Arrows: gmail_client → Gmail, notion_logger → Notion -->
+      <line x1="740" y1="205" x2="798" y2="117" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-emerald)"/>
+      <line x1="740" y1="285" x2="938" y2="117" stroke="#34d399" stroke-width="1.5" marker-end="url(#arr-emerald)"/>
+
+      <!-- ===== LEAD SCORING BRANCH ===== -->
+      <!-- run.py — score-leads branch -->
+      <rect x="320" y="480" width="420" height="60" rx="6" fill="rgba(251,191,36,0.1)" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,3"/>
+      <text x="530" y="502" fill="#fbbf24" font-size="11" font-weight="600" text-anchor="middle">run.py --score-leads  (OFFLINE DEMO)</text>
+      <text x="530" y="520" fill="#94a3b8" font-size="8" text-anchor="middle">ICP scoring · Tier assignment · Email draft · CSV export</text>
+
+      <!-- Arrow: CSV → run.py -->
+      <path d="M 260 345 L 295 345 Q 310 345 310 510 L 318 510" fill="none" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="5,3" marker-end="url(#arr-amber)"/>
+
+      <!-- Auto-detect box -->
+      <rect x="540" y="560" width="200" height="55" rx="6" fill="rgba(136,19,55,0.3)" stroke="#fb7185" stroke-width="1"/>
+      <text x="640" y="583" fill="white" font-size="10" font-weight="500" text-anchor="middle">_detect_dataset()</text>
+      <text x="640" y="598" fill="#94a3b8" font-size="8" text-anchor="middle">kaggle vs yhat format</text>
+
+      <!-- ICP scoring box -->
+      <rect x="540" y="630" width="200" height="55" rx="6" fill="rgba(8,51,68,0.6)" stroke="#22d3ee" stroke-width="1"/>
+      <text x="640" y="653" fill="white" font-size="10" font-weight="500" text-anchor="middle">compute_icp_score()</text>
+      <text x="640" y="668" fill="#94a3b8" font-size="8" text-anchor="middle">9 ICP signals · Tier enterprise/mid/smb</text>
+
+      <!-- kaggle signal weights -->
+      <rect x="760" y="560" width="180" height="125" rx="6" fill="rgba(15,23,42,0.8)" stroke="#64748b" stroke-width="1"/>
+      <text x="850" y="580" fill="white" font-size="9" font-weight="600" text-anchor="middle">KAGGLE SIGNAL WEIGHTS</text>
+      <text x="770" y="597" fill="#94a3b8" font-size="8">Working Professional   20%</text>
+      <text x="770" y="610" fill="#94a3b8" font-size="8">Lead Quality High      15%</text>
+      <text x="770" y="623" fill="#94a3b8" font-size="8">Lead Add Form          15%</text>
+      <text x="770" y="636" fill="#94a3b8" font-size="8">Welingak/Reference     10%</text>
+      <text x="770" y="649" fill="#94a3b8" font-size="8">Phone Conversation     10%</text>
+      <text x="770" y="662" fill="#94a3b8" font-size="8">SMS Sent                8%</text>
+      <text x="770" y="675" fill="#94a3b8" font-size="8">Time on Website (cont) 12%</text>
+      <text x="770" y="688" fill="#94a3b8" font-size="8">Total Visits (cont)    5%</text>
+
+      <!-- Arrow: auto-detect → icp_score -->
+      <line x1="740" y1="610" x2="738" y2="630" stroke="#64748b" stroke-width="1" marker-end="url(#arr)"/>
+      <!-- Arrow: icp_score → weights -->
+      <line x1="740" y1="660" x2="758" y2="660" stroke="#64748b" stroke-width="1" marker-end="url(#arr)"/>
+
+      <!-- Arrows: run.py down to detect + score -->
+      <line x1="420" y1="540" x2="530" y2="585" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr-amber)"/>
+      <line x1="530" y1="587" x2="530" y2="628" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr-amber)"/>
+
+      <!-- ===== LEGEND ===== -->
+      <text x="800" y="300" fill="white" font-size="10" font-weight="600">Legend</text>
+      <rect x="800" y="312" width="14" height="10" rx="2" fill="rgba(251,191,36,0.2)" stroke="#fbbf24" stroke-width="1"/>
+      <text x="820" y="320" fill="#94a3b8" font-size="8">Data Source</text>
+      <rect x="800" y="328" width="14" height="10" rx="2" fill="rgba(8,51,68,0.6)" stroke="#22d3ee" stroke-width="1"/>
+      <text x="820" y="336" fill="#94a3b8" font-size="8">Python Module</text>
+      <rect x="800" y="344" width="14" height="10" rx="2" fill="rgba(6,78,59,0.6)" stroke="#34d399" stroke-width="1"/>
+      <text x="820" y="352" fill="#94a3b8" font-size="8">LLM Integration</text>
+      <rect x="800" y="360" width="14" height="10" rx="2" fill="rgba(76,29,149,0.4)" stroke="#a78bfa" stroke-width="1"/>
+      <text x="820" y="368" fill="#94a3b8" font-size="8">Data Model</text>
+      <rect x="800" y="376" width="14" height="10" rx="2" fill="rgba(136,19,55,0.3)" stroke="#fb7185" stroke-width="1"/>
+      <text x="820" y="384" fill="#94a3b8" font-size="8">Config / Auth</text>
+      <line x1="800" y1="400" x2="814" y2="400" stroke="#22d3ee" stroke-width="1.5" marker-end="url(#arr-cyan)"/>
+      <text x="820" y="403" fill="#94a3b8" font-size="8">Data Flow</text>
+      <line x1="800" y1="415" x2="814" y2="415" stroke="#fbbf24" stroke-width="1.5" stroke-dasharray="4,3" marker-end="url(#arr-amber)"/>
+      <text x="820" y="418" fill="#94a3b8" font-size="8">Offline Demo Path</text>
+    </svg>
+  </div>
+
+  <div class="cards">
+    <div class="card">
+      <div class="card-header"><div class="card-dot cyan"></div><h3>Pipeline Inputs</h3></div>
+      <ul>
+        <li>• GitHub — Issues, PRs, commits via REST API</li>
+        <li>• Linear — Team issues and cycle data</li>
+        <li>• Notion — Docs and wiki pages</li>
+        <li>• Stripe — MRR, new customers, churn</li>
+        <li>• Slack — Message count per channel</li>
+        <li>• CSV — Lead database (kaggle / yhat / custom)</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-dot emerald"></div><h3>LLM Providers</h3></div>
+      <ul>
+        <li>• Fireworks AI — DeepSeek V3 ($0.28/1M)</li>
+        <li>• Mistral — mistral-small-latest (free tier)</li>
+        <li>• Groq — llama-3.3-70b-versatile (14k/min free)</li>
+        <li>• Switch via LLM_PROVIDER env var</li>
+        <li>• Fallback error messages on missing API keys</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-dot violet"></div><h3>Lead Scoring (Offline)</h3></div>
+      <ul>
+        <li>• Auto-detects kaggle vs yhat format</li>
+        <li>• 9 ICP signals — weighted by conversion data</li>
+        <li>• Tier assignment: Enterprise / Mid-Market / SMB</li>
+        <li>• Generates email draft + scored CSV export</li>
+        <li>• No API keys required — runs locally</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-dot amber"></div><h3>Outputs</h3></div>
+      <ul>
+        <li>• Gmail SMTP — Weekly stakeholder email</li>
+        <li>• Notion — Logged update page with highlights</li>
+        <li>• CSV — _scored.csv with icp_score + tier</li>
+        <li>• Console — Tier summary + top 10 leads</li>
+        <li>• data/work_data_for_llm.txt — LLM prompt context</li>
+      </ul>
+    </div>
+  </div>
+
+  <p class="footer">InsightPulse · interfluve-wav/Valeadator · Python 3 + Fireworks/Mistral/Groq · macOS/Linux</p>
+</div>
+</body>
+</html>

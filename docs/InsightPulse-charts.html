@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InsightPulse — Lead Scoring Charts</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'JetBrains Mono', monospace; background: #020617; min-height: 100vh; padding: 2rem; color: white; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    .header { margin-bottom: 2rem; }
+    .header-row { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.5rem; }
+    .pulse-dot { width: 12px; height: 12px; background: #22d3ee; border-radius: 50%; animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.025em; }
+    .subtitle { color: #94a3b8; font-size: 0.875rem; margin-left: 1.75rem; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+    .card { background: rgba(15,23,42,0.6); border-radius: 0.75rem; border: 1px solid #1e293b; padding: 1.25rem; }
+    .card-title { font-size: 0.75rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 1rem; }
+    .chart-svg { width: 100%; display: block; }
+    .big-number { font-size: 2.5rem; font-weight: 700; line-height: 1; }
+    .big-label { font-size: 0.7rem; color: #64748b; margin-top: 0.25rem; }
+    .stat-row { display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .stat-item { display: flex; flex-direction: column; }
+    .stat-item .val { font-size: 1.4rem; font-weight: 700; }
+    .stat-item .lbl { font-size: 0.65rem; color: #64748b; text-transform: uppercase; }
+    .kpi-row { display: flex; gap: 1rem; margin-bottom: 1.25rem; }
+    .kpi { flex: 1; background: rgba(15,23,42,0.4); border-radius: 0.5rem; border: 1px solid #1e293b; padding: 0.75rem; text-align: center; }
+    .kpi .v { font-size: 1.5rem; font-weight: 700; }
+    .kpi .l { font-size: 0.6rem; color: #64748b; text-transform: uppercase; margin-top: 0.2rem; }
+    .footer { text-align: center; margin-top: 1.5rem; color: #475569; font-size: 0.75rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="header-row">
+      <div class="pulse-dot"></div>
+      <h1>InsightPulse — Lead Scoring Results</h1>
+    </div>
+    <p class="subtitle">Kaggle Lead Scoring Dataset · 9,240 leads · X Education sales pipeline · Run: Jun 2026</p>
+  </div>
+
+  <!-- ===== TOP KPI ROW ===== -->
+  <div class="card" style="margin-bottom:1.5rem;">
+    <div class="kpi-row">
+      <div class="kpi"><div class="v" style="color:#22d3ee;">9,240</div><div class="l">Total Leads</div></div>
+      <div class="kpi"><div class="v" style="color:#34d399;">38.5%</div><div class="l">Baseline Conv. Rate</div></div>
+      <div class="kpi"><div class="v" style="color:#fbbf24;">177</div><div class="l">Enterprise Leads</div></div>
+      <div class="kpi"><div class="v" style="color:#a78bfa;">97.7%</div><div class="l">Enterprise Conv. Rate</div></div>
+      <div class="kpi"><div class="v" style="color:#fb7185;">2.5×</div><div class="l">Enterprise Lift vs Baseline</div></div>
+    </div>
+  </div>
+
+  <!-- ===== CHART ROW 1 ===== -->
+  <div class="grid-3">
+
+    <!-- CHART 1: Conversion Rate by Tier -->
+    <div class="card">
+      <div class="card-title">Conversion Rate by ICP Tier</div>
+      <svg viewBox="0 0 240 200" class="chart-svg">
+        <defs>
+          <linearGradient id="bar-ent" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.6"/>
+            <stop offset="100%" stop-color="#22d3ee"/>
+          </linearGradient>
+          <linearGradient id="bar-mid" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#34d399" stop-opacity="0.6"/>
+            <stop offset="100%" stop-color="#34d399"/>
+          </linearGradient>
+          <linearGradient id="bar-smb" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#64748b" stop-opacity="0.6"/>
+            <stop offset="100%" stop-color="#64748b"/>
+          </linearGradient>
+        </defs>
+        <!-- Baseline line -->
+        <line x1="20" y1="148" x2="220" y2="148" stroke="#475569" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="222" y="151" fill="#475569" font-size="8">38.5%</text>
+        <text x="20" y="151" fill="#475569" font-size="8">baseline</text>
+        <!-- Bars (height = pct * 1.8, max at 180px) -->
+        <!-- Enterprise: 97.7% → 175px from bottom -->
+        <rect x="38" y="24" width="42" height="176" rx="4" fill="url(#bar-ent)"/>
+        <text x="59" y="18" fill="#22d3ee" font-size="11" font-weight="700" text-anchor="middle">97.7%</text>
+        <text x="59" y="210" fill="#94a3b8" font-size="8" text-anchor="middle">Enterprise</text>
+        <text x="59" y="222" fill="#64748b" font-size="7" text-anchor="middle">(≥50)</text>
+        <text x="59" y="234" fill="#64748b" font-size="7" text-anchor="middle">n=177</text>
+        <!-- Mid-market: 82.5% → 149px -->
+        <rect x="100" y="58" width="42" height="142" rx="4" fill="url(#bar-mid)"/>
+        <text x="121" y="52" fill="#34d399" font-size="11" font-weight="700" text-anchor="middle">82.5%</text>
+        <text x="121" y="210" fill="#94a3b8" font-size="8" text-anchor="middle">Mid-Market</text>
+        <text x="121" y="222" fill="#64748b" font-size="7" text-anchor="middle">(25-49)</text>
+        <text x="121" y="234" fill="#64748b" font-size="7" text-anchor="middle">n=1,157</text>
+        <!-- SMB: 30.8% → 55px -->
+        <rect x="162" y="151" width="42" height="49" rx="4" fill="url(#bar-smb)"/>
+        <text x="183" y="145" fill="#94a3b8" font-size="11" font-weight="700" text-anchor="middle">30.8%</text>
+        <text x="183" y="210" fill="#94a3b8" font-size="8" text-anchor="middle">SMB</text>
+        <text x="183" y="222" fill="#64748b" font-size="7" text-anchor="middle">(&lt;25)</text>
+        <text x="183" y="234" fill="#64748b" font-size="7" text-anchor="middle">n=7,906</text>
+        <!-- 0% line -->
+        <line x1="20" y1="200" x2="220" y2="200" stroke="#1e293b" stroke-width="0.5"/>
+      </svg>
+    </div>
+
+    <!-- CHART 2: ICP Score Distribution -->
+    <div class="card">
+      <div class="card-title">ICP Score Distribution (0–79)</div>
+      <svg viewBox="0 0 240 200" class="chart-svg">
+        <defs>
+          <linearGradient id="bar-hi" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.5"/>
+            <stop offset="100%" stop-color="#22d3ee"/>
+          </linearGradient>
+          <linearGradient id="bar-lo" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stop-color="#475569" stop-opacity="0.5"/>
+            <stop offset="100%" stop-color="#475569"/>
+          </linearGradient>
+        </defs>
+        <!-- Axes -->
+        <line x1="20" y1="190" x2="220" y2="190" stroke="#334155" stroke-width="1"/>
+        <line x1="20" y1="190" x2="20" y2="15" stroke="#334155" stroke-width="1"/>
+        <!-- Y axis labels -->
+        <text x="18" y="190" fill="#475569" font-size="7" text-anchor="end">0</text>
+        <text x="18" y="140" fill="#475569" font-size="7" text-anchor="end">1k</text>
+        <text x="18" y="90" fill="#475569" font-size="7" text-anchor="end">2k</text>
+        <text x="18" y="40" fill="#475569" font-size="7" text-anchor="end">3k</text>
+        <!-- Horizontal grid -->
+        <line x1="20" y1="140" x2="220" y2="140" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="20" y1="90" x2="220" y2="90" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <!-- X axis labels -->
+        <text x="28" y="202" fill="#475569" font-size="7" text-anchor="middle">0</text>
+        <text x="74" y="202" fill="#475569" font-size="7" text-anchor="middle">10</text>
+        <text x="120" y="202" fill="#475569" font-size="7" text-anchor="middle">20</text>
+        <text x="166" y="202" fill="#475569" font-size="7" text-anchor="middle">30</text>
+        <text x="212" y="202" fill="#475569" font-size="7" text-anchor="middle">40+</text>
+        <!-- Tier threshold lines -->
+        <line x1="135" y1="15" x2="135" y2="190" stroke="#fbbf24" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="137" y="22" fill="#fbbf24" font-size="7">50</text>
+        <line x1="95" y1="15" x2="95" y2="190" stroke="#34d399" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="97" y="22" fill="#34d399" font-size="7">25</text>
+        <!-- Bars: 0-9: 1631, 10-19: 1637, 20-29: 797, 30-39: 453, 40-49: 240, 50-59: 126, 60-69: 41, 70-79: 10 -->
+        <!-- Max = 1637, scale: 1637 maps to 160px → 1px per 10.23 leads -->
+        <!-- Heights: 1631→159, 1637→160, 797→78, 453→44, 240→23, 126→12, 41→4, 10→1 -->
+        <!-- bar_x positions: 23, 49, 75, 101, 127, 153, 179, 205 (width 20, gap 6) -->
+        <rect x="23" y="31" width="20" height="159" rx="2" fill="url(#bar-lo)" opacity="0.7"/>
+        <rect x="49" y="30" width="20" height="160" rx="2" fill="url(#bar-lo)" opacity="0.7"/>
+        <rect x="75" y="112" width="20" height="78" rx="2" fill="url(#bar-lo)" opacity="0.7"/>
+        <rect x="101" y="146" width="20" height="44" rx="2" fill="url(#bar-hi)" opacity="0.8"/>
+        <rect x="127" y="167" width="20" height="23" rx="2" fill="url(#bar-hi)" opacity="0.8"/>
+        <rect x="153" y="178" width="20" height="12" rx="2" fill="url(#bar-hi)"/>
+        <rect x="179" y="186" width="20" height="4" rx="2" fill="url(#bar-hi)"/>
+        <rect x="205" y="189" width="20" height="1" rx="2" fill="url(#bar-hi)"/>
+        <!-- Count labels on tall bars -->
+        <text x="33" y="27" fill="#475569" font-size="7" text-anchor="middle">1,631</text>
+        <text x="59" y="26" fill="#475569" font-size="7" text-anchor="middle">1,637</text>
+        <!-- Legend -->
+        <rect x="23" y="12" width="8" height="6" rx="1" fill="url(#bar-hi)"/>
+        <text x="34" y="17" fill="#64748b" font-size="7">Enterprise/Mid tier</text>
+      </svg>
+    </div>
+
+    <!-- CHART 3: Conversion by Lead Origin -->
+    <div class="card">
+      <div class="card-title">Conversion Rate by Lead Origin</div>
+      <svg viewBox="0 0 240 200" class="chart-svg">
+        <!-- Horizontal bars, sorted by conv rate desc -->
+        <!-- Lead Add Form: 92.5% (664/718) -->
+        <!-- Landing Page: 36.2% (1768/4886) -->
+        <!-- API: 31.1% (1115/3580) -->
+        <!-- Lead Import: 23.6% (13/55) -->
+        <!-- Max label width ~90px, bar area starts at x=95, max 130px for 100% -->
+        <line x1="95" y1="10" x2="95" y2="190" stroke="#1e293b" stroke-width="0.5"/>
+        <line x1="95" y1="38" x2="225" y2="38" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="95" y1="66" x2="225" y2="66" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="95" y1="94" x2="225" y2="94" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="95" y1="122" x2="225" y2="122" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="95" y1="150" x2="225" y2="150" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <line x1="95" y1="178" x2="225" y2="178" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <!-- 50% reference -->
+        <line x1="160" y1="10" x2="160" y2="190" stroke="#334155" stroke-width="0.5"/>
+        <text x="162" y="10" fill="#334155" font-size="6">50%</text>
+        <!-- 100% bar -->
+        <rect x="95" y="15" width="130" height="14" rx="2" fill="url(#bar-ent)"/>
+        <text x="90" y="25" fill="#94a3b8" font-size="7" text-anchor="end">Lead Add Form</text>
+        <text x="228" y="25" fill="#22d3ee" font-size="8" font-weight="600">92.5%</text>
+        <text x="228" y="35" fill="#475569" font-size="6">664/718</text>
+        <!-- 36.2% bar -->
+        <rect x="95" y="43" width="51" height="14" rx="2" fill="url(#bar-mid)"/>
+        <text x="90" y="53" fill="#94a3b8" font-size="7" text-anchor="end">Landing Page</text>
+        <text x="150" y="53" fill="#34d399" font-size="8">36.2%</text>
+        <text x="150" y="63" fill="#475569" font-size="6">1768/4886</text>
+        <!-- 31.1% bar -->
+        <rect x="95" y="71" width="44" height="14" rx="2" fill="#475569" opacity="0.7"/>
+        <text x="90" y="81" fill="#94a3b8" font-size="7" text-anchor="end">API</text>
+        <text x="143" y="81" fill="#94a3b8" font-size="8">31.1%</text>
+        <text x="143" y="91" fill="#475569" font-size="6">1115/3580</text>
+        <!-- 23.6% bar -->
+        <rect x="95" y="99" width="33" height="14" rx="2" fill="#475569" opacity="0.5"/>
+        <text x="90" y="109" fill="#94a3b8" font-size="7" text-anchor="end">Lead Import</text>
+        <text x="132" y="109" fill="#64748b" font-size="8">23.6%</text>
+        <text x="132" y="119" fill="#475569" font-size="6">13/55</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- ===== CHART ROW 2 ===== -->
+  <div class="grid-2">
+
+    <!-- CHART 4: Conversion by Occupation -->
+    <div class="card">
+      <div class="card-title">Conversion Rate by Occupation</div>
+      <svg viewBox="0 0 380 220" class="chart-svg">
+        <defs>
+          <filter id="glow-cyan">
+            <feGaussianBlur stdDeviation="3" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <!-- Axes -->
+        <line x1="100" y1="10" x2="100" y2="195" stroke="#334155" stroke-width="1"/>
+        <line x1="100" y1="195" x2="370" y2="195" stroke="#334155" stroke-width="1"/>
+        <!-- 50% reference -->
+        <line x1="100" y1="95" x2="370" y2="95" stroke="#334155" stroke-width="0.5" stroke-dasharray="4,3"/>
+        <text x="98" y="98" fill="#334155" font-size="7" text-anchor="end">50%</text>
+        <!-- 100% line -->
+        <line x1="100" y1="10" x2="370" y2="10" stroke="#1e293b" stroke-width="0.5"/>
+        <!-- X axis ticks -->
+        <line x1="100" y1="195" x2="100" y2="200" stroke="#334155" stroke-width="1"/>
+        <text x="100" y="212" fill="#475569" font-size="7" text-anchor="middle">0</text>
+        <line x1="167" y1="195" x2="167" y2="198" stroke="#334155" stroke-width="0.5"/>
+        <text x="167" y="212" fill="#475569" font-size="7" text-anchor="middle">25</text>
+        <line x1="235" y1="195" x2="235" y2="198" stroke="#334155" stroke-width="0.5"/>
+        <text x="235" y="212" fill="#475569" font-size="7" text-anchor="middle">50</text>
+        <line x1="302" y1="195" x2="302" y2="198" stroke="#334155" stroke-width="0.5"/>
+        <text x="302" y="212" fill="#475569" font-size="7" text-anchor="middle">75</text>
+        <line x1="370" y1="195" x2="370" y2="198" stroke="#334155" stroke-width="0.5"/>
+        <text x="370" y="212" fill="#475569" font-size="7" text-anchor="middle">100</text>
+        <!-- Working Professional: 91.6% (647/706) — 270px from left -->
+        <!-- Unemployed: 43.6% (2441/5600) — 129px -->
+        <!-- Student: 37.1% (78/210) — 110px -->
+        <!-- Blank: 13.8% (370/2690) — 41px -->
+        <!-- Y positions: WP=30, Unemp=70, Student=110, Blank=150 -->
+        <!-- WP bar -->
+        <rect x="100" y="22" width="270" height="22" rx="3" fill="url(#bar-ent)"/>
+        <text x="96" y="36" fill="#94a3b8" font-size="8" text-anchor="end">Working Professional</text>
+        <text x="374" y="36" fill="#22d3ee" font-size="10" font-weight="700">91.6%</text>
+        <text x="374" y="48" fill="#475569" font-size="7">647/706</text>
+        <!-- Unemployed bar -->
+        <rect x="100" y="62" width="129" height="22" rx="3" fill="#475569" opacity="0.6"/>
+        <text x="96" y="76" fill="#94a3b8" font-size="8" text-anchor="end">Unemployed</text>
+        <text x="233" y="76" fill="#94a3b8" font-size="10">43.6%</text>
+        <text x="233" y="88" fill="#475569" font-size="7">2441/5600</text>
+        <!-- Student bar -->
+        <rect x="100" y="102" width="110" height="22" rx="3" fill="#475569" opacity="0.5"/>
+        <text x="96" y="116" fill="#94a3b8" font-size="8" text-anchor="end">Student</text>
+        <text x="214" y="116" fill="#94a3b8" font-size="10">37.1%</text>
+        <text x="214" y="128" fill="#475569" font-size="7">78/210</text>
+        <!-- Blank bar -->
+        <rect x="100" y="142" width="41" height="22" rx="3" fill="#334155"/>
+        <text x="96" y="156" fill="#64748b" font-size="8" text-anchor="end">Not specified</text>
+        <text x="145" y="156" fill="#64748b" font-size="10">13.8%</text>
+        <text x="145" y="168" fill="#475569" font-size="7">370/2690</text>
+        <!-- Decorative: overall baseline -->
+        <line x1="100" y1="178" x2="114" y2="178" stroke="#fbbf24" stroke-width="2"/>
+        <text x="118" y="181" fill="#fbbf24" font-size="7">Baseline 38.5%</text>
+      </svg>
+    </div>
+
+    <!-- CHART 5: Conversion by Last Activity -->
+    <div class="card">
+      <div class="card-title">Conversion Rate by Last Activity (Top 8)</div>
+      <svg viewBox="0 0 380 220" class="chart-svg">
+        <!-- Horizontal bars sorted desc by conv rate -->
+        <!-- Had a Phone Conversation: 73.3% (22/30) -->
+        <!-- SMS Sent: 62.9% (1727/2745) -->
+        <!-- Email Opened: 36.5% (1253/3437) -->
+        <!-- Unreachable: 33.3% (31/93) -->
+        <!-- Email Link Clicked: 27.3% (73/267) -->
+        <!-- Blank: 78.6% (81/103) -->
+        <!-- Max bar = 270px for 100% -->
+        <!-- Y positions: 18, 46, 74, 102, 130, 158, 186 per row, height 18px, gap 10 -->
+        <!-- Blank 78.6% -->
+        <rect x="100" y="15" width="212" height="16" rx="2" fill="url(#bar-ent)" opacity="0.8"/>
+        <text x="96" y="27" fill="#94a3b8" font-size="7" text-anchor="end">Not specified</text>
+        <text x="316" y="27" fill="#22d3ee" font-size="8">78.6%</text>
+        <text x="316" y="37" fill="#475569" font-size="6">81/103</text>
+        <!-- Phone: 73.3% -->
+        <rect x="100" y="43" width="198" height="16" rx="2" fill="url(#bar-ent)"/>
+        <text x="96" y="55" fill="#94a3b8" font-size="7" text-anchor="end">Phone Conversation</text>
+        <text x="302" y="55" fill="#22d3ee" font-size="8">73.3%</text>
+        <text x="302" y="65" fill="#475569" font-size="6">22/30</text>
+        <!-- SMS Sent: 62.9% -->
+        <rect x="100" y="71" width="170" height="16" rx="2" fill="url(#bar-mid)"/>
+        <text x="96" y="83" fill="#94a3b8" font-size="7" text-anchor="end">SMS Sent</text>
+        <text x="274" y="83" fill="#34d399" font-size="8">62.9%</text>
+        <text x="274" y="93" fill="#475569" font-size="6">1727/2745</text>
+        <!-- Email Opened: 36.5% -->
+        <rect x="100" y="99" width="99" height="16" rx="2" fill="#475569" opacity="0.5"/>
+        <text x="96" y="111" fill="#94a3b8" font-size="7" text-anchor="end">Email Opened</text>
+        <text x="203" y="111" fill="#94a3b8" font-size="8">36.5%</text>
+        <text x="203" y="121" fill="#475569" font-size="6">1253/3437</text>
+        <!-- Unreachable: 33.3% -->
+        <rect x="100" y="127" width="90" height="16" rx="2" fill="#475569" opacity="0.4"/>
+        <text x="96" y="139" fill="#64748b" font-size="7" text-anchor="end">Unreachable</text>
+        <text x="194" y="139" fill="#64748b" font-size="8">33.3%</text>
+        <text x="194" y="149" fill="#475569" font-size="6">31/93</text>
+        <!-- Email Link Clicked: 27.3% -->
+        <rect x="100" y="155" width="74" height="16" rx="2" fill="#334155"/>
+        <text x="96" y="167" fill="#64748b" font-size="7" text-anchor="end">Email Link Clicked</text>
+        <text x="178" y="167" fill="#64748b" font-size="8">27.3%</text>
+        <text x="178" y="177" fill="#475569" font-size="6">73/267</text>
+        <!-- Axes -->
+        <line x1="100" y1="10" x2="100" y2="185" stroke="#334155" stroke-width="0.5"/>
+        <line x1="100" y1="185" x2="370" y2="185" stroke="#334155" stroke-width="0.5"/>
+        <!-- 50% ref -->
+        <line x1="100" y1="79" x2="370" y2="79" stroke="#1e293b" stroke-width="0.5" stroke-dasharray="3,3"/>
+        <text x="98" y="82" fill="#334155" font-size="6" text-anchor="end">50%</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- ===== BOTTOM: Signal Weights Table ===== -->
+  <div class="card">
+    <div class="card-title">ICP Signal Weights — Kaggle Dataset</div>
+    <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: 0.5rem;">
+      <div style="display:flex; flex-direction:column; gap: 0.4rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(34,211,238,0.1); border:1px solid rgba(34,211,238,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Working Professional</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#22d3ee;">20%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(34,211,238,0.1); border:1px solid rgba(34,211,238,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Lead Quality High</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#22d3ee;">15%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(34,211,238,0.1); border:1px solid rgba(34,211,238,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Lead Add Form</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#22d3ee;">15%</span>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap: 0.4rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Welingak/Reference</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#34d399;">10%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Phone Conversation</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#34d399;">10%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">SMS Sent</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#34d399;">8%</span>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap: 0.4rem;">
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(251,191,36,0.1); border:1px solid rgba(251,191,36,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Time on Website (cont)</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#fbbf24;">12%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(167,139,250,0.1); border:1px solid rgba(167,139,250,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Total Visits (cont)</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#a78bfa;">5%</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(167,139,250,0.1); border:1px solid rgba(167,139,250,0.2); border-radius:6px; padding:0.5rem 0.75rem;">
+          <span style="font-size:0.75rem; color:#94a3b8;">Activity Score (cont)</span>
+          <span style="font-size:0.875rem; font-weight:700; color:#a78bfa;">5%</span>
+        </div>
+      </div>
+    </div>
+    <p style="margin-top:0.75rem; font-size:0.65rem; color:#475569; line-height:1.6;">
+      Signal weights derived from EDA conversion analysis. Binary signals contribute full weight; continuous signals (time, visits, activity score) are min-max normalised before weighting.
+      Enterprise ≥50 | Mid-Market 25–49 | SMB &lt;25. Score range: 4–79.
+    </p>
+  </div>
+
+  <p class="footer">InsightPulse · interfluve-wav/Valeadator · Dataset: sinhasangram/Lead-Scoring · Charts: pure SVG · Run: Jun 2026</p>
+</div>
+</body>
+</html>
