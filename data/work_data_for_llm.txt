@@ -1,14 +1,14 @@
 PERIOD: 2026-06-09 to 2026-06-13
 --- LINEAR (leads pipeline) ---
-Completed (converted): 3561 | In Progress (unconverted): 5679 | Blocked: 0
+Completed (converted): 22826 | In Progress (unconverted): 77174 | Blocked: 0
 
 Notable items:
   Enterprise leads (top 5 by ICP score):
-  - Lead #631268 | ICP=79 | Lead Add Form | Olark Chat Conversation
-  - Lead #594369 | ICP=76 | Lead Add Form | Email Opened
-  - Lead #651812 | ICP=74 | Lead Add Form | Page Visited on Website
-  - Lead #651935 | ICP=73 | Lead Add Form | SMS Sent
-  - Lead #643901 | ICP=73 | Lead Add Form | SMS Sent
+  - James Rhodes | ICP=92 | Paid Leads | Web & Internet
+  - Tyler Sparks | ICP=92 | Paid Leads | Web & Internet
+  - Thomas Martin Jr. | ICP=92 | Paid Leads | Transportation
+  - Cheryl West | ICP=92 | Paid Leads | Financial Services
+  - Gail Lopez | ICP=92 | Paid Leads | Transportation
 
 --- GITHUB ---
 No PRs this week (pipeline work in progress)

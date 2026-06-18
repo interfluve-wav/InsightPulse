@@ -297,13 +297,20 @@ MRR: N/A (Stripe not connected — configure STRIPE_API_KEY in .env)
 
     # Simulated email draft — Stripe MRR only shown when Stripe is connected
     mrr_line = ""  # offline demo: no Stripe data
+    
+    # Format-specific top lead display
+    if fmt == "kaggle":
+        top_ent_display = f"Lead #{int(top_ent.iloc[0]['Lead Number'])}"
+    else:  # yhat format
+        top_ent_display = f"{top_ent.iloc[0]['name']} ({top_ent.iloc[0]['mail']})"
+    
     email_draft = f"""
 SUBJECT: Weekly Update — Week of Jun 09
 
 HIGHLIGHTS
 • {len(converted)} new leads converted this week — {len(converted)/len(new_leads):.1%} conversion rate across {len(new_leads):,} new leads
 • {len(enterprise)} enterprise leads identified — {int(enterprise['converted'].sum()):.0f} already converted
-• Top enterprise cohort: Lead #{int(top_ent.iloc[0]['Lead Number'])} and {len(top_ent)-1} others with ICP 50+{mrr_line}
+• Top enterprise cohort: {top_ent_display} and {len(top_ent)-1} others with ICP 50+{mrr_line}
 
 RISKS
 • {len(new_leads)-len(converted)} unconverted leads in pipeline — majority are SMB tier

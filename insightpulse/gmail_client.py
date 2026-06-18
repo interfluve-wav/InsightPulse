@@ -7,14 +7,18 @@ For production / team use: switch to Gmail OAuth2 (google-auth library).
 from __future__ import annotations
 
 import logging
-import smtplib
+import os
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from pathlib import Path
+import smtplib
 
-from insightpulse.config import load_config
+import requests
+
+from insightpulse.config import load_config, _get
 
 logger = logging.getLogger(__name__)
+
+RESEND_API_URL = "https://api.resend.com/emails"
 
 
 def send_email(
@@ -25,14 +29,18 @@ def send_email(
     sender_password: str | None = None,
 ) -> bool:
     """
-    Send a plain-text email via Gmail SMTP.
+    Send an email via Resend (preferred) or Gmail SMTP (fallback).
+
+    Priority:
+    1. RESEND_API_KEY in .env → Resend API
+    2. GMAIL_FROM + GMAIL_APP_PASSWORD in .env → Gmail SMTP
 
     Args:
         subject: Email subject line
         body: Plain-text email body
         to_recipients: List of recipient emails. Defaults to config EMAIL_RECIPIENTS.
-        sender_email: Gmail address. Defaults to config GMAIL_FROM.
-        sender_password: Gmail App Password. Defaults to config GMAIL_APP_PASSWORD.
+        sender_email: From address. Defaults to config EMAIL_FROM (Resend) or GMAIL_FROM.
+        sender_password: Gmail App Password (for SMTP fallback).
 
     Returns:
         True if sent successfully, False otherwise.
@@ -40,9 +48,75 @@ def send_email(
     config = load_config()
 
     to_recipients = to_recipients or config.email_recipients
-    sender_email = sender_email or config.gmail_from
-    sender_password = sender_password or config.gmail_app_password
 
+    # Try Resend first
+    resend_api_key = _get("RESEND_API_KEY")
+    if resend_api_key:
+        return _send_via_resend(
+            api_key=resend_api_key,
+            subject=subject,
+            body=body,
+            to_recipients=to_recipients,
+            from_email=sender_email or _get("EMAIL_FROM"),
+        )
+
+    # Fallback to Gmail SMTP
+    return _send_via_gmail(
+        subject=subject,
+        body=body,
+        to_recipients=to_recipients,
+        sender_email=sender_email or config.gmail_from,
+        sender_password=sender_password or config.gmail_app_password,
+    )
+
+
+def _send_via_resend(
+    api_key: str,
+    subject: str,
+    body: str,
+    to_recipients: list[str],
+    from_email: str | None,
+) -> bool:
+    """Send email via Resend API."""
+    if not from_email:
+        logger.error("EMAIL_FROM not configured for Resend")
+        return False
+
+    try:
+        # Resend expects single 'to' or array; we'll send individually for clarity
+        for to in to_recipients:
+            payload = {
+                "from": from_email,
+                "to": [to],
+                "subject": subject,
+                "text": body,
+            }
+            resp = requests.post(
+                RESEND_API_URL,
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json=payload,
+                timeout=15,
+            )
+            if not resp.ok:
+                logger.error("Resend API error: %s — %s", resp.status_code, resp.text)
+                return False
+
+        logger.info("Email sent via Resend to %s", to_recipients)
+        return True
+
+    except Exception as exc:
+        logger.error("Failed to send via Resend: %s", exc)
+        return False
+
+
+def _send_via_gmail(
+    subject: str,
+    body: str,
+    to_recipients: list[str],
+    sender_email: str,
+    sender_password: str,
+) -> bool:
+    """Send email via Gmail SMTP (legacy fallback)."""
     if not sender_email or not sender_password:
         logger.error("Missing GMAIL_FROM or GMAIL_APP_PASSWORD in config")
         return False
@@ -57,7 +131,6 @@ def send_email(
         msg["From"] = sender_email
         msg["To"] = ", ".join(to_recipients)
 
-        # Plain text part
         text_part = MIMEText(body, "plain")
         msg.attach(text_part)
 
@@ -65,12 +138,14 @@ def send_email(
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, to_recipients, msg.as_string())
 
-        logger.info("Email sent to %s", to_recipients)
+        logger.info("Email sent via Gmail to %s", to_recipients)
         return True
 
     except smtplib.SMTPAuthenticationError:
-        logger.error("Gmail auth failed — check your App Password. "
-                     "Generate one at: https://myaccount.google.com/apppasswords")
+        logger.error(
+            "Gmail auth failed — check your App Password. "
+            "Generate one at: https://myaccount.google.com/apppasswords"
+        )
         return False
     except Exception as exc:
         logger.error("Failed to send email: %s", exc)
@@ -86,16 +161,6 @@ def send_update_email(
 ) -> bool:
     """
     Convenience wrapper: builds the email body from structured sections.
-
-    Args:
-        subject: Email subject
-        highlights: List of highlight bullets
-        risks: List of risk bullets
-        next_week: List of next-week bullets
-        metadata_line: Footer line
-
-    Returns:
-        True if sent successfully
     """
     body_lines = ["HIGHLIGHTS", ""]
     for h in highlights:

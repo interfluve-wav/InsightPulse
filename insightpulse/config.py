@@ -61,6 +61,7 @@ class Config:
         default_factory=lambda: SourceConfig(
             enabled=_get("LINEAR_API_KEY") is not None,
             api_key=_get("LINEAR_API_KEY"),
+            extra={"team_id": _get("LINEAR_TEAM_ID")},
         )
     )
     github: SourceConfig = field(
@@ -87,11 +88,13 @@ class Config:
         default_factory=lambda: SourceConfig(
             enabled=_get("SLACK_BOT_TOKEN") is not None,
             api_key=_get("SLACK_BOT_TOKEN"),
+            extra={"channels": _get("SLACK_SCAN_CHANNELS")},
         )
     )
 
     # Email
     gmail_from: str = _get("GMAIL_FROM") or ""
+    email_from: str = _get("EMAIL_FROM") or ""  # Resend verified sender
     email_recipients: list[str] = field(
         default_factory=lambda: [
             r.strip() for r in (_get("EMAIL_RECIPIENTS") or "").split(",") if r.strip()

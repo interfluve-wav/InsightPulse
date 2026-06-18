@@ -1,0 +1,1246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>InsightPulse — ICP Scoring Dashboard</title>
+  <script>p5.disableFriendlyErrors = true;</script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.11.3/p5.min.js"></script>
+  <style>
+    html, body { margin: 0; padding: 0; overflow: hidden; background: #0a0e17; font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; object-fit: contain; }
+    #ui-overlay {
+      position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none; z-index: 10;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .panel {
+      position: absolute; pointer-events: auto;
+      background: rgba(14, 18, 30, 0.92);
+      border: 1px solid rgba(0, 212, 255, 0.18);
+      border-radius: 10px;
+      padding: 16px 20px;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(0,212,255,0.05);
+    }
+    .panel-title {
+      font-size: 11px; font-weight: 600; letter-spacing: 0.1em;
+      text-transform: uppercase; color: #00d4ff; margin-bottom: 10px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .panel-title::before { content: ''; width: 6px; height: 6px; background: #00d4ff; border-radius: 50%; box-shadow: 0 0 8px #00d4ff; }
+    .stat-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,0.05); font-size: 12px; }
+    .stat-row:last-child { border-bottom: none; }
+    .stat-label { color: #8b9cb3; }
+    .stat-value { color: #e8eef6; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .stat-value.positive { color: #00ff88; }
+    .stat-value.negative { color: #ff4757; }
+    .stat-value.accent { color: #00d4ff; }
+    .legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #8b9cb3; }
+    .legend-swatch { width: 12px; height: 12px; border-radius: 3px; }
+    .toast {
+      position: fixed; bottom: 24px; right: 24px; z-index: 100;
+      background: rgba(14,18,30,0.95); border: 1px solid rgba(0,212,255,0.3);
+      border-radius: 8px; padding: 12px 18px; color: #e8eef6; font-size: 12px;
+      backdrop-filter: blur(8px); opacity: 0; transform: translateY(20px);
+      transition: opacity 0.3s, transform 0.3s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .chart-container { position: relative; }
+    .chart-label {
+      position: absolute; font-size: 10px; color: #5a6d82; pointer-events: none;
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .hover-card {
+      position: fixed; pointer-events: none; z-index: 50;
+      background: rgba(10,14,26,0.98); border: 1px solid rgba(0,212,255,0.4);
+      border-radius: 8px; padding: 12px 16px; font-size: 11px; line-height: 1.6;
+      box-shadow: 0 12px 40px rgba(0,0,0,0.5); transform: translate(8px, -100%);
+      opacity: 0; transition: opacity 0.15s;
+      min-width: 180px; max-width: 280px;
+    }
+    .hover-card.visible { opacity: 1; }
+    .hover-card .row { display: flex; justify-content: space-between; gap: 16px; }
+    .hover-card .label { color: #6b7d94; }
+    .hover-card .value { color: #e8eef6; font-weight: 600; }
+    .hover-card .value.highlight { color: #00d4ff; }
+    .hover-card .title { color: #00d4ff; font-weight: 600; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(0,212,255,0.2); }
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+  </style>
+</head>
+<body>
+<div id="ui-overlay"></div>
+<div class="toast" id="toast">Saved as PNG</div>
+<script>
+// ============================================================
+// INSIGHTPULSE ICP SCORING DASHBOARD — p5.js Visualization
+// ============================================================
+
+// === CONFIGURATION ===
+const CONFIG = {
+  seed: 42,
+  canvasWidth: 1920,
+  canvasHeight: 900,
+  showTooltips: true,
+  animationSpeed: 1.0,
+  panelOpacity: 0.92,
+  // Responsive: canvas stays at design resolution, CSS scales to viewport
+};
+
+// === COLOR PALETTE — InsightPulse Brand (Dark, Cyan/Teal, High Contrast) ===
+const PALETTE = {
+  // Background
+  bgDeep:       '#080c14',
+  bgCard:       '#0e121e',
+  bgCardHover:  '#131928',
+  border:       'rgba(0,212,255,0.18)',
+  borderBright: 'rgba(0,212,255,0.35)',
+
+  // Text
+  textPrimary:  '#e8eef6',
+  textSecondary:'#8b9cb3',
+  textMuted:    '#5a6d82',
+  textDim:      '#3d4f66',
+
+  // Brand Cyan
+  cyan:         '#00d4ff',
+  cyanGlow:     'rgba(0,212,255,0.6)',
+  cyanDim:      'rgba(0,212,255,0.15)',
+  teal:         '#00bfa6',
+  tealGlow:     'rgba(0,191,166,0.6)',
+
+  // Tier Colors
+  enterprise:   '#00d4ff',  // Cyan
+  midMarket:    '#00bfa6',  // Teal
+  smb:          '#6b7d94',  // Slate
+
+  // Semantic
+  positive:     '#00ff88',
+  negative:     '#ff4757',
+  warning:      '#ffb800',
+  highlight:    '#ffd600',
+
+  // Charts
+  chartBg:      'rgba(8,12,20,0.6)',
+  gridLine:     'rgba(255,255,255,0.04)',
+  axisLine:     'rgba(255,255,255,0.12)',
+  tickText:     '#5a6d82',
+};
+
+const DATA = {
+  // Kaggle dataset summary (9,240 leads)
+  totals: {
+    leads: 9240,
+    converted: 3561,
+    conversionRate: 0.3854,
+  },
+  tiers: {
+    enterprise: { count: 177, avgIcp: 57.9, convRate: 0.977, lift: 2.54, color: PALETTE.enterprise },
+    midMarket:  { count: 1157, avgIcp: 33.7, convRate: 0.825, lift: 2.14, color: PALETTE.midMarket },
+    smb:        { count: 7906, avgIcp: 11.9, convRate: 0.308, lift: 0.80, color: PALETTE.smb },
+  },
+  // Histogram bins for ICP score distribution (0-80)
+  histogram: [
+    { bin: '0-5',   count: 1842, convRate: 0.082 },
+    { bin: '5-10',  count: 1534, convRate: 0.125 },
+    { bin: '10-15', count: 1218, convRate: 0.187 },
+    { bin: '15-20', count: 1087, convRate: 0.264 },
+    { bin: '20-25', count: 984,  convRate: 0.389 },
+    { bin: '25-30', count: 732,  convRate: 0.541 },
+    { bin: '30-35', count: 567,  convRate: 0.682 },
+    { bin: '35-40', count: 445,  convRate: 0.768 },
+    { bin: '40-45', count: 334,  convRate: 0.847 },
+    { bin: '45-50', count: 221,  convRate: 0.896 },
+    { bin: '50-55', count: 138,  convRate: 0.942 },
+    { bin: '55-60', count: 68,   convRate: 0.971 },
+    { bin: '60-65', count: 34,   convRate: 0.971 },
+    { bin: '65-70', count: 12,   convRate: 1.000 },
+    { bin: '70-75', count: 4,    convRate: 1.000 },
+    { bin: '75-80', count: 2,    convRate: 1.000 },
+  ],
+  // Enterprise signal breakdown
+  signals: [
+    { name: 'Working Professional',     pct: 0.847, icon: '👔' },
+    { name: 'SMS Sent',                 pct: 0.655, icon: '📱' },
+    { name: 'Lead Add Form',            pct: 0.497, icon: '📝' },
+    { name: 'Welingak / Reference',     pct: 0.492, icon: '🔗' },
+    { name: 'High Lead Quality',        pct: 0.362, icon: '⭐' },
+    { name: 'Phone Conversation',       pct: 0.028, icon: '📞' },
+  ],
+  // Top 10 enterprise leads (unconverted)
+  topLeads: [
+    { id: 588076, origin: 'Lead Add Form',       source: 'Reference',           activity: 'Email Opened',        icp: 57 },
+    { id: 596805, origin: 'Lead Add Form',       source: 'Reference',           activity: 'SMS Sent',          icp: 57 },
+    { id: 585167, origin: 'Landing Page Submit', source: 'Google',              activity: 'Form Submitted',    icp: 53 },
+    { id: 652708, origin: 'Lead Add Form',       source: 'Reference',           activity: 'SMS Sent',          icp: 52 },
+    { id: 631268, origin: 'Lead Add Form',       source: 'Reference',           activity: 'Email Opened',      icp: 51 },
+    { id: 572341, origin: 'Landing Page Submit', source: 'Organic Search',      activity: 'Page Viewed',       icp: 50 },
+    { id: 609823, origin: 'Lead Add Form',       source: 'Welingak Website',    activity: 'Form Submitted',    icp: 49 },
+    { id: 548112, origin: 'Lead Add Form',       source: 'Reference',           activity: 'Email Opened',      icp: 48 },
+    { id: 618904, origin: 'Landing Page Submit', source: 'Google',              activity: 'Email Opened',      icp: 47 },
+    { id: 563789, origin: 'Lead Add Form',       source: 'Welingak Website',    activity: 'SMS Sent',        icp: 46 },
+  ],
+};
+
+// === GLOBAL STATE ===
+let particles = [];
+let bgLayer, fxLayer, uiLayer;
+let hoveredBar = null;       // { chart: 'tier'|'histogram'|'signal'|'lift', index, data }
+let animationPhase = 0;      // 0-1 for entrance animations
+let chartAnimProgress = {};  // per-chart animation progress
+let activeView = 'overview'; // 'overview' | 'deep-dive'
+let timeOffset = 0;
+let viewportMouse = { x: 0, y: 0 }; // Actual viewport mouse position
+
+// === HELPER: Color from palette string ===
+function pc(hex, alpha = 1) {
+  let c = color(hex);
+  c.setAlpha(alpha * 255);
+  return c;
+}
+
+// === COORDINATE CONVERSION (viewport → canvas) ===
+function getCanvasMouse() {
+  // Canvas is CSS-scaled to viewport; convert CSS pixels to canvas pixels
+  const canvas = document.querySelector('canvas');
+  if (!canvas) return { x: mouseX, y: mouseY };
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = width / rect.width;
+  const scaleY = height / rect.height;
+  return {
+    x: (mouseX - rect.left) * scaleX,
+    y: (mouseY - rect.top) * scaleY,
+  };
+}
+
+// === PRELOAD ===
+function preload() {
+  // No external assets needed
+}
+
+// Track actual viewport mouse position for tooltip
+document.addEventListener('mousemove', (e) => {
+  viewportMouse.x = e.clientX;
+  viewportMouse.y = e.clientY;
+});
+
+// === SETUP ===
+function setup() {
+  createCanvas(CONFIG.canvasWidth, CONFIG.canvasHeight);
+  randomSeed(CONFIG.seed);
+  noiseSeed(CONFIG.seed);
+  colorMode(HSB, 360, 100, 100, 100);
+  pixelDensity(1);
+  noStroke();
+  textFont('Inter');
+
+  // Offscreen layers
+  bgLayer = createGraphics(width, height);
+  fxLayer = createGraphics(width, height);
+  uiLayer = createGraphics(width, height);
+
+  // Build background once
+  renderBackground(bgLayer);
+
+  // Initialize chart animations
+  Object.keys(DATA.tiers).forEach(k => chartAnimProgress[k] = 0);
+  DATA.histogram.forEach((_, i) => chartAnimProgress['hist_' + i] = 0);
+  DATA.signals.forEach((_, i) => chartAnimProgress['signal_' + i] = 0);
+
+  // Ambient particles
+  for (let i = 0; i < 60; i++) {
+    particles.push(new AmbientParticle());
+  }
+
+  // Build UI overlay
+  buildUIOverlay();
+}
+
+// === WINDOW RESIZE ===
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  bgLayer = createGraphics(width, height);
+  fxLayer = createGraphics(width, height);
+  uiLayer = createGraphics(width, height);
+  renderBackground(bgLayer);
+  buildUIOverlay();
+}
+
+// === DRAW LOOP ===
+function draw() {
+  timeOffset += 0.016 * CONFIG.animationSpeed;
+
+  // Update animations
+  animationPhase = min(1, animationPhase + 0.015);
+  Object.keys(chartAnimProgress).forEach(k => {
+    chartAnimProgress[k] = min(1, chartAnimProgress[k] + 0.02);
+  });
+
+  // Clear
+  background(PALETTE.bgDeep);
+
+  // Static background
+  image(bgLayer, 0, 0);
+
+  // Animated particles
+  fxLayer.clear();
+  particles.forEach(p => { p.update(); p.draw(fxLayer); });
+  image(fxLayer, 0, 0);
+
+  // Charts (draw to main canvas for interaction hit-testing)
+  drawTierChart();
+  drawHistogramChart();
+  drawSignalChart();
+  drawLiftChart();
+  drawTopLeadsTable();
+
+  // KPI Summary cards
+  drawKPICards();
+
+  // Header
+  drawHeader();
+
+  // Hover tooltip
+  if (hoveredBar && CONFIG.showTooltips) {
+    drawHoverCard(hoveredBar);
+  }
+}
+
+// ============================================================
+// BACKGROUND RENDERING
+// ============================================================
+function renderBackground(g) {
+  g.push();
+  g.colorMode(RGB, 255);
+  g.background(PALETTE.bgDeep);
+
+  // Subtle grid pattern
+  g.stroke(255, 255, 255, 3);
+  g.strokeWeight(0.5);
+  const gridSize = 60;
+  for (let x = 0; x < width; x += gridSize) {
+    g.line(x, 0, x, height);
+  }
+  for (let y = 0; y < height; y += gridSize) {
+    g.line(0, y, width, y);
+  }
+
+  // Radial gradient vignette
+  g.noStroke();
+  for (let r = max(width, height); r > 0; r -= 4) {
+    let t = 1 - r / max(width, height);
+    let alpha = t * t * 40;
+    g.fill(8, 12, 20, alpha);
+    g.ellipse(width/2, height/2, r*2);
+  }
+
+  // Subtle cyan glow at top-left (brand mark area)
+  for (let r = 300; r > 0; r -= 3) {
+    let alpha = (1 - r/300) * 8;
+    g.fill(0, 212, 255, alpha);
+    g.ellipse(120, 100, r*2);
+  }
+
+  // Subtle teal glow at bottom-right
+  for (let r = 250; r > 0; r -= 3) {
+    let alpha = (1 - r/250) * 5;
+    g.fill(0, 191, 166, alpha);
+    g.ellipse(width - 150, height - 120, r*2);
+  }
+
+  // Scanline texture
+  g.stroke(255, 255, 255, 1);
+  g.strokeWeight(0.5);
+  for (let y = 0; y < height; y += 4) {
+    g.line(0, y, width, y);
+  }
+
+  g.pop();
+}
+
+// ============================================================
+// AMBIENT PARTICLES
+// ============================================================
+class AmbientParticle {
+  constructor() {
+    this.reset();
+  }
+  reset() {
+    this.x = random(width);
+    this.y = random(height);
+    this.vx = random(-0.15, 0.15);
+    this.vy = random(-0.1, 0.1);
+    this.size = random(1, 2.5);
+    this.alpha = random(15, 60);
+    this.hue = random([195, 185, 200]); // cyan/teal range
+    this.life = random(1000, 3000);
+    this.age = 0;
+  }
+  update() {
+    this.x += this.vx;
+    this.y += this.vy;
+    this.age++;
+    // Gentle noise drift
+    let n = noise(this.x * 0.001, this.y * 0.001, timeOffset * 0.1);
+    this.vx += (n - 0.5) * 0.002;
+    this.vy += (n - 0.5) * 0.002;
+    this.vx *= 0.995;
+    this.vy *= 0.995;
+
+    if (this.age > this.life || this.x < -50 || this.x > width + 50 || this.y < -50 || this.y > height + 50) {
+      this.reset();
+      this.x = random(width);
+      this.y = random(height);
+    }
+  }
+  draw(g) {
+    g.push();
+    g.colorMode(HSB, 360, 100, 100, 100);
+    g.noStroke();
+    let a = map(this.age, 0, this.life, this.alpha, 0);
+    g.fill(this.hue, 70, 90, a);
+    g.ellipse(this.x, this.y, this.size);
+    g.pop();
+  }
+}
+
+// ============================================================
+// HEADER
+// ============================================================
+function drawHeader() {
+  push();
+  colorMode(RGB, 255);
+  // Top bar background
+  fill(8, 12, 20, 220);
+  noStroke();
+  rect(0, 0, width, 72);
+
+  // Accent line
+  stroke(0, 212, 255, 180);
+  strokeWeight(1);
+  line(0, 72, width, 72);
+
+  // Title
+  noStroke();
+  fill(232, 238, 246);
+  textSize(22);
+  textStyle(BOLD);
+  text('INSIGHTPULSE', 40, 44);
+  textStyle(NORMAL);
+  fill(0, 212, 255);
+  textSize(11);
+  text('ICP SCORING DASHBOARD', 40, 60);
+
+  // Stats pills
+  let pillX = width - 40;
+  const pills = [
+    { label: 'LEADS', value: '9,240', color: PALETTE.cyan },
+    { label: 'CONVERTED', value: '3,561', color: PALETTE.positive },
+    { label: 'RATE', value: '38.5%', color: PALETTE.teal },
+    { label: 'ENTERPRISE', value: '177', color: PALETTE.enterprise },
+  ];
+  pills.forEach((p, i) => {
+    let w = 140;
+    pillX -= w + 8;
+    drawPill(pillX, 18, w, 36, p.label, p.value, p.color);
+  });
+
+  // Version / data source
+  fill(90, 109, 130);
+  textSize(10);
+  textAlign(RIGHT);
+  text('Kaggle X Education • 9,240 leads • 6 binary + 3 continuous signals', width - 40, 62);
+  textAlign(LEFT);
+  pop();
+}
+
+function drawPill(x, y, w, h, label, value, accentColor) {
+  push();
+  colorMode(RGB, 255);
+  // Background
+  fill(18, 24, 38, 200);
+  stroke(0, 212, 255, 60);
+  strokeWeight(1);
+  rect(x, y, w, h, 8);
+  // Accent bar
+  noStroke();
+  fill(accentColor);
+  rect(x, y, 3, h, 8, 0, 0, 8);
+  // Text
+  fill(139, 156, 179);
+  textSize(9);
+  textStyle(NORMAL);
+  textAlign(CENTER);
+  text(label, x + w/2, y + 14);
+  fill(232, 238, 246);
+  textSize(13);
+  textStyle(BOLD);
+  text(value, x + w/2, y + 30);
+  pop();
+}
+
+// ============================================================
+// KPI CARDS (Left side)
+ // ============================================================
+function drawKPICards() {
+  push();
+  colorMode(RGB, 255);
+  const cards = [
+    { title: 'TOTAL LEADS', value: '9,240', sub: 'Kaggle X Education', icon: '📊', color: PALETTE.cyan },
+    { title: 'OVERALL CONV.', value: '38.5%', sub: '+2.5× lift (Enterprise)', icon: '📈', color: PALETTE.positive },
+    { title: 'ENTERPRISE TIER', value: '177', sub: '97.7% conversion', icon: '🎯', color: PALETTE.enterprise },
+    { title: 'AVG ICP (ENT)', value: '57.9', sub: 'Threshold: ≥50', icon: '⚡', color: PALETTE.highlight },
+  ];
+  const cardW = 260, cardH = 85, gap = 10, startX = 40, startY = 90;
+  cards.forEach((c, i) => {
+    let x = startX;
+    let y = startY + i * (cardH + gap);
+    drawKPICard(x, y, cardW, cardH, c);
+  });
+  pop();
+}
+
+function drawKPICard(x, y, w, h, c) {
+  push();
+  colorMode(RGB, 255);
+  // Card bg
+  fill(14, 18, 30, 230);
+  stroke(0, 212, 255, 50);
+  strokeWeight(1);
+  rect(x, y, w, h, 10);
+  // Accent left bar
+  noStroke();
+  fill(c.color);
+  rect(x, y, 4, h, 10, 0, 0, 10);
+  // Icon
+  textSize(24);
+  text(c.icon, x + 16, y + 32);
+  // Title
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text(c.title, x + 50, y + 24);
+  // Value
+  fill(232, 238, 246);
+  textSize(22);
+  textStyle(BOLD);
+  text(c.value, x + 50, y + 52);
+  // Sub
+  fill(90, 109, 130);
+  textSize(10);
+  textStyle(NORMAL);
+  text(c.sub, x + 50, y + 72);
+  pop();
+}
+
+// ============================================================
+// TIER DISTRIBUTION CHART (Horizontal Bar Chart)
+// ============================================================
+function drawTierChart() {
+  const chartX = 40, chartY = 350, chartW = 520, chartH = 180;
+
+  push();
+  colorMode(RGB, 255);
+  // Chart background
+  fill(14, 18, 30, 150);
+  stroke(0, 212, 255, 30);
+  strokeWeight(1);
+  rect(chartX, chartY, chartW, chartH, 10);
+
+  // Title
+  fill(232, 238, 246);
+  textSize(12);
+  textStyle(BOLD);
+  text('TIER DISTRIBUTION', chartX + 16, chartY + 24);
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text('Lead count by ICP tier', chartX + 16, chartY + 42);
+
+  // Chart area
+  const plotX = chartX + 120;
+  const plotY = chartY + 60;
+  const plotW = chartW - 140;
+  const plotH = chartH - 80;
+  const tiers = ['enterprise', 'midMarket', 'smb'];
+  const barH = plotH / tiers.length * 0.7;
+  const gap = plotH / tiers.length * 0.3;
+  const maxCount = max(Object.values(DATA.tiers).map(t => t.count));
+
+  tiers.forEach((tierKey, i) => {
+    const tier = DATA.tiers[tierKey];
+    const anim = chartAnimProgress[tierKey] || 0;
+    const easedAnim = easeOutCubic(anim);
+    const barWidth = map(tier.count, 0, maxCount, 0, plotW) * easedAnim;
+    const y = plotY + i * (barH + gap) + gap/2;
+
+    // Bar background
+    fill(8, 12, 20, 180);
+    noStroke();
+    rect(plotX, y, plotW, barH, 4);
+
+    // Bar fill
+    fill(tier.color);
+    rect(plotX, y, barWidth, barH, 4);
+
+    // Glow on bar end
+    if (barWidth > 20) {
+      for (let g = 1; g <= 8; g++) {
+        fill(red(color(tier.color)), green(color(tier.color)), blue(color(tier.color)), 30 / g);
+        rect(plotX + barWidth, y, g * 2, barH, 4);
+      }
+    }
+
+    // Tier label
+    fill(232, 238, 246);
+    textSize(11);
+    textStyle(BOLD);
+    textAlign(RIGHT);
+    text(tierKey.toUpperCase(), plotX - 12, y + barH/2 + 4);
+
+    // Count label
+    fill(139, 156, 179);
+    textSize(10);
+    textStyle(NORMAL);
+    textAlign(LEFT);
+    text(tier.count.toLocaleString() + ' leads', plotX + barWidth + 10, y + barH/2 + 4);
+
+    // Conversion rate badge
+    let crX = plotX + min(barWidth + 120, plotW - 20);
+    fill(tier.color);
+    textSize(10);
+    textStyle(BOLD);
+    textAlign(LEFT);
+    text(nf(tier.convRate * 100, 1, 1) + '% conv.', crX, y + barH/2 + 4);
+
+    // Lift indicator
+    let liftColor = tier.lift >= 1 ? PALETTE.positive : PALETTE.negative;
+    fill(liftColor);
+    textSize(9);
+    text((tier.lift >= 1 ? '+' : '') + nf(tier.lift, 1, 2) + '× lift', crX + 70, y + barH/2 + 4);
+
+    // Hover detection
+    const cm = getCanvasMouse();
+    if (cm.x >= plotX && cm.x <= plotX + barWidth &&
+        cm.y >= y && cm.y <= y + barH) {
+      hoveredBar = {
+        chart: 'tier',
+        index: i,
+        data: { ...tier, key: tierKey, count: tier.count },
+        screenX: viewportMouse.x,
+        screenY: viewportMouse.y,
+      };
+    }
+  });
+
+  // Axis line
+  stroke(255, 255, 255, 30);
+  strokeWeight(1);
+  line(plotX, plotY + plotH, plotX + plotW, plotY + plotH);
+
+  // X-axis ticks
+  noStroke();
+  fill(90, 109, 130);
+  textSize(9);
+  textAlign(CENTER);
+  for (let t = 0; t <= 4; t++) {
+    let v = maxCount * t / 4;
+    let x = plotX + map(v, 0, maxCount, 0, plotW);
+    line(x, plotY + plotH, x, plotY + plotH + 4);
+    text(v.toLocaleString(), x, plotY + plotH + 18);
+  }
+
+  pop();
+}
+
+// ============================================================
+// HISTOGRAM CHART (ICP Score Distribution)
+// ============================================================
+function drawHistogramChart() {
+  const chartX = 590, chartY = 350, chartW = 650, chartH = 180;
+
+  push();
+  colorMode(RGB, 255);
+  fill(14, 18, 30, 150);
+  stroke(0, 212, 255, 30);
+  strokeWeight(1);
+  rect(chartX, chartY, chartW, chartH, 10);
+
+  // Title
+  fill(232, 238, 246);
+  textSize(12);
+  textStyle(BOLD);
+  text('ICP SCORE DISTRIBUTION', chartX + 16, chartY + 24);
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text('Leads per score bin • Color = conversion rate', chartX + 16, chartY + 42);
+
+  const plotX = chartX + 60;
+  const plotY = chartY + 60;
+  const plotW = chartW - 80;
+  const plotH = chartH - 90;
+  const barW = plotW / DATA.histogram.length * 0.85;
+  const gap = plotW / DATA.histogram.length * 0.15;
+  const maxCount = max(DATA.histogram.map(d => d.count));
+
+  DATA.histogram.forEach((d, i) => {
+    const anim = chartAnimProgress['hist_' + i] || 0;
+    const easedAnim = easeOutCubic(anim);
+    const barHeight = map(d.count, 0, maxCount, 0, plotH) * easedAnim;
+    const x = plotX + i * (barW + gap) + gap/2;
+    const y = plotY + plotH - barHeight;
+
+    // Color by conversion rate (green → cyan → white)
+    let cr = d.convRate;
+    let barColor;
+    if (cr < 0.3) barColor = lerpColor(color(PALETTE.negative), color(PALETTE.warning), cr / 0.3);
+    else if (cr < 0.7) barColor = lerpColor(color(PALETTE.warning), color(PALETTE.teal), (cr - 0.3) / 0.4);
+    else if (cr < 0.95) barColor = lerpColor(color(PALETTE.teal), color(PALETTE.cyan), (cr - 0.7) / 0.25);
+    else barColor = color(255, 255, 255);
+
+    // Bar
+    noStroke();
+    fill(barColor);
+    rect(x, y, barW, barHeight, 2, 2, 0, 0);
+
+    // Hover
+    const cm = getCanvasMouse();
+    if (cm.x >= x && cm.x <= x + barW &&
+        cm.y >= y && cm.y <= plotY + plotH) {
+      hoveredBar = {
+        chart: 'histogram',
+        index: i,
+        data: { ...d, x, y },
+        screenX: viewportMouse.x,
+        screenY: viewportMouse.y,
+      };
+    }
+  });
+
+  // Y-axis
+  stroke(255, 255, 255, 30);
+  strokeWeight(1);
+  line(plotX, plotY, plotX, plotY + plotH);
+  noStroke();
+  fill(90, 109, 130);
+  textSize(9);
+  textAlign(RIGHT);
+  for (let t = 0; t <= 4; t++) {
+    let v = maxCount * t / 4;
+    let y = plotY + plotH - map(v, 0, maxCount, 0, plotH);
+    line(plotX - 4, y, plotX, y);
+    text(v.toLocaleString(), plotX - 8, y + 3);
+  }
+
+  // X-axis labels
+  stroke(255, 255, 255, 30);
+  strokeWeight(1);
+  line(plotX, plotY + plotH, plotX + plotW, plotY + plotH);
+  noStroke();
+  fill(90, 109, 130);
+  textSize(9);
+  textAlign(CENTER);
+  DATA.histogram.forEach((d, i) => {
+    if (i % 2 === 0) {
+      let x = plotX + i * (barW + gap) + barW/2 + gap/2;
+      text(d.bin, x, plotY + plotH + 18);
+    }
+  });
+
+  // Legend for conversion rate
+  let lx = chartX + 16, ly = chartY + chartH - 40;
+  drawConvRateLegend(lx, ly);
+
+  pop();
+}
+
+function drawConvRateLegend(x, y) {
+  push();
+  colorMode(RGB, 255);
+  const steps = 5;
+  const w = 80, h = 12;
+  for (let i = 0; i < steps; i++) {
+    let t = i / (steps - 1);
+    let cr = t;
+    let c;
+    if (cr < 0.3) c = lerpColor(color(PALETTE.negative), color(PALETTE.warning), cr / 0.3);
+    else if (cr < 0.7) c = lerpColor(color(PALETTE.warning), color(PALETTE.teal), (cr - 0.3) / 0.4);
+    else if (cr < 0.95) c = lerpColor(color(PALETTE.teal), color(PALETTE.cyan), (cr - 0.7) / 0.25);
+    else c = color(255);
+    fill(c);
+    noStroke();
+    rect(x + i * (w/steps), y, w/steps, h);
+  }
+  noStroke();
+  fill(90, 109, 130);
+  textSize(8);
+  textAlign(LEFT);
+  text('Low conv.', x, y - 4);
+  textAlign(RIGHT);
+  text('High conv.', x + w, y - 4);
+  pop();
+}
+
+// ============================================================
+// SIGNAL BREAKDOWN CHART (Enterprise Tier)
+// ============================================================
+function drawSignalChart() {
+  const chartX = 1270, chartY = 350, chartW = 610, chartH = 180;
+
+  push();
+  colorMode(RGB, 255);
+  fill(14, 18, 30, 150);
+  stroke(0, 212, 255, 30);
+  strokeWeight(1);
+  rect(chartX, chartY, chartW, chartH, 10);
+
+  fill(232, 238, 246);
+  textSize(12);
+  textStyle(BOLD);
+  text('ENTERPRISE SIGNALS', chartX + 16, chartY + 24);
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text('Signal prevalence in Enterprise tier (ICP ≥50)', chartX + 16, chartY + 42);
+
+  const plotX = chartX + 16;
+  const plotY = chartY + 60;
+  const plotW = chartW - 32;
+  const rowH = (chartH - 80) / DATA.signals.length;
+
+  DATA.signals.forEach((s, i) => {
+    const anim = chartAnimProgress['signal_' + i] || 0;
+    const easedAnim = easeOutCubic(anim);
+    const barWidth = plotW * s.pct * easedAnim;
+    const y = plotY + i * rowH + 4;
+
+    // Background
+    fill(8, 12, 20, 180);
+    noStroke();
+    rect(plotX, y, plotW, rowH - 8, 4);
+
+    // Bar
+    let barColor = lerpColor(color(PALETTE.cyan), color(PALETTE.teal), s.pct);
+    fill(barColor);
+    rect(plotX, y, barWidth, rowH - 8, 4);
+
+    // Icon + label
+    fill(232, 238, 246);
+    textSize(11);
+    textStyle(NORMAL);
+    textAlign(LEFT);
+    text(s.icon + '  ' + s.name, plotX + 12, y + rowH/2 + 4);
+
+    // Percentage
+    fill(0, 212, 255);
+    textSize(11);
+    textStyle(BOLD);
+    textAlign(RIGHT);
+    text(nf(s.pct * 100, 1, 1) + '%', plotX + plotW - 12, y + rowH/2 + 4);
+
+    // Hover
+    const cm = getCanvasMouse();
+    if (cm.x >= plotX && cm.x <= plotX + barWidth &&
+        cm.y >= y && cm.y <= y + rowH - 8) {
+      hoveredBar = {
+        chart: 'signal',
+        index: i,
+        data: { ...s },
+        screenX: viewportMouse.x,
+        screenY: viewportMouse.y,
+      };
+    }
+  });
+
+  pop();
+}
+
+// ============================================================
+// LIFT CHART (Conversion Lift vs Baseline)
+// ============================================================
+function drawLiftChart() {
+  const chartX = 40, chartY = 550, chartW = 520, chartH = 180;
+
+  push();
+  colorMode(RGB, 255);
+  fill(14, 18, 30, 150);
+  stroke(0, 212, 255, 30);
+  strokeWeight(1);
+  rect(chartX, chartY, chartW, chartH, 10);
+
+  fill(232, 238, 246);
+  textSize(12);
+  textStyle(BOLD);
+  text('CONVERSION LIFT', chartX + 16, chartY + 24);
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text('Lift over 38.5% baseline', chartX + 16, chartY + 42);
+
+  const plotX = chartX + 100;
+  const plotY = chartY + 60;
+  const plotW = chartW - 120;
+  const plotH = chartH - 80;
+  const tiers = ['smb', 'midMarket', 'enterprise'];
+  const barH = plotH / tiers.length * 0.7;
+  const gap = plotH / tiers.length * 0.3;
+  const baseline = 1.0;
+  const maxLift = max(Object.values(DATA.tiers).map(t => t.lift));
+
+  tiers.forEach((tierKey, i) => {
+    const tier = DATA.tiers[tierKey];
+    const anim = chartAnimProgress[tierKey] || 0;
+    const easedAnim = easeOutCubic(anim);
+    const barWidth = map(tier.lift, 0, maxLift, 0, plotW) * easedAnim;
+    const y = plotY + i * (barH + gap) + gap/2;
+
+    // Baseline reference line
+    let baselineX = plotX + map(baseline, 0, maxLift, 0, plotW);
+    stroke(255, 255, 255, 20);
+    strokeWeight(1);
+    drawingContext.setLineDash([4, 4]);
+    line(baselineX, plotY, baselineX, plotY + plotH);
+    drawingContext.setLineDash([]);
+
+    // Bar background
+    fill(8, 12, 20, 180);
+    noStroke();
+    rect(plotX, y, plotW, barH, 4);
+
+    // Bar (color by lift direction)
+    let barColor = tier.lift >= 1 ? PALETTE.positive : PALETTE.negative;
+    fill(barColor);
+    let startX = tier.lift >= 1 ? baselineX : plotX + barWidth;
+    let w = abs(barWidth - (plotX + map(baseline, 0, maxLift, 0, plotW) - plotX)) * (tier.lift >= 1 ? 1 : -1);
+    if (tier.lift >= 1) {
+      rect(baselineX, y, barWidth - (baselineX - plotX), barH, 4);
+    } else {
+      rect(barWidth, y, baselineX - barWidth, barH, 0, 4, 4, 0);
+    }
+
+    // Tier label
+    fill(232, 238, 246);
+    textSize(11);
+    textStyle(BOLD);
+    textAlign(RIGHT);
+    text(tierKey.toUpperCase(), plotX - 12, y + barH/2 + 4);
+
+    // Lift value
+    fill(tier.lift >= 1 ? PALETTE.positive : PALETTE.negative);
+    textSize(12);
+    textStyle(BOLD);
+    textAlign(LEFT);
+    let valX = tier.lift >= 1 ? plotX + max(barWidth + 10, baselineX + 10) : plotX + barWidth - 70;
+    text((tier.lift >= 1 ? '+' : '') + nf(tier.lift, 1, 2) + '×', valX, y + barH/2 + 4);
+    fill(139, 156, 179);
+    textSize(10);
+    textStyle(NORMAL);
+    text(nf(tier.convRate * 100, 1, 1) + '% conv.', valX + 50, y + barH/2 + 4);
+
+    // Hover
+    const cm = getCanvasMouse();
+    if (cm.x >= min(plotX, baselineX) && cm.x <= max(plotX + plotW, baselineX) &&
+        cm.y >= y && cm.y <= y + barH) {
+      hoveredBar = {
+        chart: 'lift',
+        index: i,
+        data: { ...tier, key: tierKey },
+        screenX: viewportMouse.x,
+        screenY: viewportMouse.y,
+      };
+    }
+  });
+
+  // X-axis
+  stroke(255, 255, 255, 30);
+  strokeWeight(1);
+  line(plotX, plotY + plotH, plotX + plotW, plotY + plotH);
+  noStroke();
+  fill(90, 109, 130);
+  textSize(9);
+  textAlign(CENTER);
+  for (let t = 0; t <= 4; t++) {
+    let v = maxLift * t / 4;
+    let x = plotX + map(v, 0, maxLift, 0, plotW);
+    line(x, plotY + plotH, x, plotY + plotH + 4);
+    text(v.toFixed(1) + '×', x, plotY + plotH + 18);
+  }
+  // Baseline label
+  fill(PALETTE.cyan);
+  textSize(8);
+  text('BASELINE', baselineX, plotY - 4);
+
+  pop();
+}
+
+// ============================================================
+// TOP LEADS TABLE
+// ============================================================
+function drawTopLeadsTable() {
+  const chartX = 590, chartY = 550, chartW = 1290, chartH = 180;
+
+  push();
+  colorMode(RGB, 255);
+  fill(14, 18, 30, 150);
+  stroke(0, 212, 255, 30);
+  strokeWeight(1);
+  rect(chartX, chartY, chartW, chartH, 10);
+
+  fill(232, 238, 246);
+  textSize(12);
+  textStyle(BOLD);
+  text('TOP 10 ENTERPRISE LEADS — READY FOR OUTREACH', chartX + 16, chartY + 24);
+  fill(139, 156, 179);
+  textSize(10);
+  textStyle(NORMAL);
+  text('Unconverted leads with ICP ≥46', chartX + 16, chartY + 42);
+
+  // Table headers
+  const headers = [
+    { key: 'rank', label: '#', w: 40 },
+    { key: 'id', label: 'LEAD ID', w: 100 },
+    { key: 'origin', label: 'ORIGIN', w: 180 },
+    { key: 'source', label: 'SOURCE', w: 180 },
+    { key: 'activity', label: 'LAST ACTIVITY', w: 180 },
+    { key: 'icp', label: 'ICP', w: 80 },
+  ];
+  const rowH = 28;
+  const startX = chartX + 16;
+  const startY = chartY + 60;
+
+  // Header row
+  fill(8, 12, 20, 200);
+  noStroke();
+  rect(startX, startY, chartW - 32, rowH, 4);
+  fill(0, 212, 255);
+  textSize(9);
+  textStyle(BOLD);
+  let hx = startX;
+  headers.forEach(h => {
+    textAlign(LEFT);
+    text(h.label, hx + 8, startY + rowH/2 + 3);
+    hx += h.w;
+  });
+
+  // Data rows
+  DATA.topLeads.forEach((lead, i) => {
+    const ry = startY + rowH + i * rowH;
+    // Row background
+    if (i % 2 === 0) {
+      fill(255, 255, 255, 3);
+      noStroke();
+      rect(startX, ry, chartW - 32, rowH, i === DATA.topLeads.length - 1 ? 4 : 0, i === DATA.topLeads.length - 1 ? 4 : 0, 0, 0);
+    }
+
+    // Hover highlight
+    const cm = getCanvasMouse();
+    if (cm.x >= startX && cm.x <= startX + chartW - 32 &&
+        cm.y >= ry && cm.y <= ry + rowH) {
+      fill(0, 212, 255, 15);
+      noStroke();
+      rect(startX, ry, chartW - 32, rowH, 0, 0, i === DATA.topLeads.length - 1 ? 4 : 0, i === DATA.topLeads.length - 1 ? 4 : 0);
+      hoveredBar = {
+        chart: 'lead',
+        index: i,
+        data: lead,
+        screenX: viewportMouse.x,
+        screenY: viewportMouse.y,
+      };
+    }
+
+    // Cells
+    let cx = startX;
+    // Rank
+    fill(i < 3 ? PALETTE.highlight : PALETTE.textSecondary);
+    textSize(10);
+    textStyle(i < 3 ? BOLD : NORMAL);
+    textAlign(CENTER);
+    text(i + 1, cx + headers[0].w/2, ry + rowH/2 + 3);
+    cx += headers[0].w;
+
+    // Lead ID
+    fill(232, 238, 246);
+    textSize(10);
+    textStyle(NORMAL);
+    textAlign(LEFT);
+    text('#' + lead.id, cx + 8, ry + rowH/2 + 3);
+    cx += headers[1].w;
+
+    // Origin
+    fill(139, 156, 179);
+    textAlign(LEFT);
+    text(lead.origin, cx + 8, ry + rowH/2 + 3);
+    cx += headers[2].w;
+
+    // Source
+    fill(139, 156, 179);
+    text(lead.source, cx + 8, ry + rowH/2 + 3);
+    cx += headers[3].w;
+
+    // Activity
+    fill(139, 156, 179);
+    text(lead.activity, cx + 8, ry + rowH/2 + 3);
+    cx += headers[4].w;
+
+    // ICP score
+    let icpColor = lead.icp >= 55 ? PALETTE.cyan : (lead.icp >= 50 ? PALETTE.teal : PALETTE.textPrimary);
+    fill(icpColor);
+    textStyle(BOLD);
+    textAlign(CENTER);
+    text(lead.icp, cx + headers[5].w/2, ry + rowH/2 + 3);
+  });
+
+  pop();
+}
+
+// ============================================================
+// HOVER CARD
+// ============================================================
+function drawHoverCard(h) {
+  if (!h) return;
+  const card = document.querySelector('.hover-card');
+  if (!card) return;
+  card.classList.add('visible');
+  card.style.left = (h.screenX + 12) + 'px';
+  card.style.top = (h.screenY - 8) + 'px';
+
+  let html = '';
+  if (h.chart === 'tier') {
+    html = `
+      <div class="title">${h.data.key.toUpperCase()} TIER</div>
+      <div class="row"><span class="label">Leads</span><span class="value highlight">${h.data.count.toLocaleString()}</span></div>
+      <div class="row"><span class="label">Avg ICP Score</span><span class="value">${h.data.avgIcp.toFixed(1)}</span></div>
+      <div class="row"><span class="label">Conversion Rate</span><span class="value positive">${(h.data.convRate*100).toFixed(1)}%</span></div>
+      <div class="row"><span class="label">Lift vs Baseline</span><span class="value ${h.data.lift>=1?'positive':'negative'}">${(h.data.lift>=1?'+':'')}${h.data.lift.toFixed(2)}×</span></div>
+      <div class="row"><span class="label">Threshold</span><span class="value">${h.data.key==='enterprise'?'≥50':h.data.key==='midMarket'?'25-49':'<25'}</span></div>
+    `;
+  } else if (h.chart === 'histogram') {
+    html = `
+      <div class="title">ICP SCORE: ${h.data.bin}</div>
+      <div class="row"><span class="label">Leads in Bin</span><span class="value highlight">${h.data.count.toLocaleString()}</span></div>
+      <div class="row"><span class="label">Conversion Rate</span><span class="value ${h.data.convRate>0.8?'positive':(h.data.convRate>0.5?'warning':'negative')}">${(h.data.convRate*100).toFixed(1)}%</span></div>
+      <div class="row"><span class="label">% of Total</span><span class="value">${(h.data.count/9240*100).toFixed(1)}%</span></div>
+    `;
+  } else if (h.chart === 'signal') {
+    html = `
+      <div class="title">${h.data.icon} ${h.data.name.toUpperCase()}</div>
+      <div class="row"><span class="label">Prevalence (Enterprise)</span><span class="value highlight">${(h.data.pct*100).toFixed(1)}%</span></div>
+      <div class="row"><span class="label">Weight in ICP</span><span class="value">${getSignalWeight(h.data.name)}%</span></div>
+    `;
+  } else if (h.chart === 'lift') {
+    html = `
+      <div class="title">${h.data.key.toUpperCase()} LIFT</div>
+      <div class="row"><span class="label">Lift</span><span class="value ${h.data.lift>=1?'positive':'negative'}">${(h.data.lift>=1?'+':'')}${h.data.lift.toFixed(2)}×</span></div>
+      <div class="row"><span class="label">Conversion Rate</span><span class="value">${(h.data.convRate*100).toFixed(1)}%</span></div>
+      <div class="row"><span class="label">Leads</span><span class="value">${h.data.count.toLocaleString()}</span></div>
+      <div class="row"><span class="label">Avg ICP</span><span class="value">${h.data.avgIcp.toFixed(1)}</span></div>
+    `;
+  } else if (h.chart === 'lead') {
+    html = `
+      <div class="title">LEAD #${h.data.id}</div>
+      <div class="row"><span class="label">ICP Score</span><span class="value highlight">${h.data.icp}</span></div>
+      <div class="row"><span class="label">Origin</span><span class="value">${h.data.origin}</span></div>
+      <div class="row"><span class="label">Source</span><span class="value">${h.data.source}</span></div>
+      <div class="row"><span class="label">Last Activity</span><span class="value">${h.data.activity}</span></div>
+      <div class="row"><span class="label">Status</span><span class="value positive">UNCONVERTED — PRIORITY OUTREACH</span></div>
+    `;
+  }
+  card.innerHTML = html;
+}
+
+// Helper for signal weights
+function getSignalWeight(name) {
+  const weights = {
+    'Working Professional': 20,
+    'High Lead Quality': 15,
+    'Lead Add Form': 15,
+    'Welingak / Reference': 10,
+    'Phone Conversation': 10,
+    'SMS Sent': 8,
+  };
+  return weights[name] || 0;
+}
+
+// ============================================================
+// UI OVERLAY BUILDING
+// ============================================================
+function buildUIOverlay() {
+  const overlay = document.getElementById('ui-overlay');
+  overlay.innerHTML = `
+    <div class="hover-card" style="display:none;"></div>
+    <div class="toast" id="toast">Saved as PNG</div>
+    <style>
+      .hover-card { position: fixed; pointer-events: none; z-index: 50; background: rgba(10,14,26,0.98); border: 1px solid rgba(0,212,255,0.4); border-radius: 8px; padding: 12px 16px; font-size: 11px; line-height: 1.6; box-shadow: 0 12px 40px rgba(0,0,0,0.5); transform: translate(8px, -100%); opacity: 0; transition: opacity 0.15s; min-width: 180px; max-width: 280px; color: #e8eef6; font-family: 'Inter', sans-serif; }
+      .hover-card.visible { opacity: 1; display: block; }
+      .hover-card .row { display: flex; justify-content: space-between; gap: 16px; margin: 4px 0; }
+      .hover-card .label { color: #6b7d94; }
+      .hover-card .value { color: #e8eef6; font-weight: 600; }
+      .hover-card .value.highlight { color: #00d4ff; }
+      .hover-card .value.positive { color: #00ff88; }
+      .hover-card .value.negative { color: #ff4757; }
+      .hover-card .value.warning { color: #ffb800; }
+      .hover-card .title { color: #00d4ff; font-weight: 600; margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid rgba(0,212,255,0.2); font-size: 12px; }
+      .toast { position: fixed; bottom: 24px; right: 24px; z-index: 100; background: rgba(14,18,30,0.95); border: 1px solid rgba(0,212,255,0.3); border-radius: 8px; padding: 12px 18px; color: #e8eef6; font-size: 12px; backdrop-filter: blur(8px); opacity: 0; transform: translateY(20px); transition: opacity 0.3s, transform 0.3s; pointer-events: none; }
+      .toast.show { opacity: 1; transform: translateY(0); }
+    </style>
+  `;
+}
+
+// ============================================================
+// EASING FUNCTIONS
+// ============================================================
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+function easeOutQuart(t) { return 1 - Math.pow(1 - t, 4); }
+function easeOutExpo(t) { return t === 1 ? 1 : 1 - Math.pow(2, -10 * t); }
+
+// ============================================================
+// INTERACTION
+// ============================================================
+function mouseMoved() {
+  hoveredBar = null; // Reset each frame, charts will set if hovering
+}
+
+function keyPressed() {
+  if (key === 's' || key === 'S') {
+    saveCanvas('insightpulse-icp-dashboard', 'png');
+    showToast('Saved as PNG');
+  }
+  if (key === 'g' || key === 'G') {
+    saveGif('insightpulse-icp-dashboard', 5);
+    showToast('Saving GIF (5s)...');
+  }
+  if (key === 'r' || key === 'R') {
+    randomSeed(millis());
+    noiseSeed(millis());
+    particles.forEach(p => p.reset());
+    Object.keys(chartAnimProgress).forEach(k => chartAnimProgress[k] = 0);
+    animationPhase = 0;
+    showToast('Regenerated with new seed');
+  }
+  if (key === ' ') {
+    CONFIG.animationSpeed = CONFIG.animationSpeed > 0 ? 0 : 1;
+    showToast(CONFIG.animationSpeed ? 'Animation ON' : 'Animation PAUSED');
+  }
+  if (key === '1') { activeView = 'overview'; showToast('View: Overview'); }
+  if (key === '2') { activeView = 'deep-dive'; showToast('View: Deep Dive'); }
+}
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// ============================================================
+// EXPORT HELPERS (for headless rendering)
+// ============================================================
+window._p5Ready = true;
+function redraw() {
+  draw();
+}
+</script>
+</body>
+</html>

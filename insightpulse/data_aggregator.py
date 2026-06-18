@@ -62,16 +62,16 @@ def fetch_linear(config: Config) -> TeamMetrics:
     if not api_key:
         return empty_metrics("linear", config)
 
-    headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
+    headers = {"Authorization": api_key, "Content-Type": "application/json"}
     base = "https://api.linear.app/graphql"
 
     query = """
-    query WeekIssues($teamId: String!, $updatedAfter: DateTime!) {
+    query WeekIssues($teamId: ID!, $updatedAfter: DateTimeOrDuration!) {
       issues(
         filter: {
           team: { id: { eq: $teamId } }
           completedAt: { gte: $updatedAfter }
-          state: { name: { ne: "Triage" } }
+          state: { name: { neq: "Triage" } }
         }
         first: 50
       ) {
@@ -89,8 +89,7 @@ def fetch_linear(config: Config) -> TeamMetrics:
       }
     }
     """
-    # Linear team ID is typically the slug in the URL, e.g. "TEAM-abc"
-    team_id = os.getenv("LINEAR_TEAM_ID", "")
+    team_id = config.linear.extra.get("team_id", "")
     variables = {
         "teamId": team_id,
         "updatedAfter": config.period_start.isoformat(),

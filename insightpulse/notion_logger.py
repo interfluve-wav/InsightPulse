@@ -51,7 +51,7 @@ def log_to_notion(
         The created Notion page ID if successful, None otherwise.
     """
     config = load_config()
-    pid = page_id or config.notion.page_id
+    pid = page_id or config.notion_log_page_id
     if not pid:
         logger.warning("No NOTION_LOG_PAGE_ID configured — skipping Notion log")
         return None
