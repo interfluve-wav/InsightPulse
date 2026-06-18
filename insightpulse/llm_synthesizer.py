@@ -14,7 +14,10 @@ import requests
 
 from insightpulse.config import load_config
 from insightpulse.models import AggregatedData, SynthesizedUpdate
-from insightpulse.prompts import FALLBACK_PROMPT, RISK_EXTRACTION_PROMPT, SYNTHESIS_PROMPT
+from insightpulse.prompts import (
+    FALLBACK_PROMPT,
+    SYNTHESIS_PROMPT,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -271,23 +274,14 @@ if __name__ == "__main__":
         print(f"Run data_aggregator.py first to generate {data_path}")
         sys.exit(1)
 
-    from insightpulse.models import AggregatedData
-
-    raw = json.loads(data_path.read_text())
-    data = AggregatedData(
-        period_start=config.period_start,
-        period_end=config.period_end,
-        sources={},  # simplified for CLI
-    )
-
-    # Rebuild sources from dict (simplified)
     from insightpulse.data_aggregator import aggregate
+
     data = aggregate()
 
     update = synthesize(data)
 
     subject, body = update.to_email()
-    print(f"\n=== GENERATED EMAIL ===")
+    print("\n=== GENERATED EMAIL ===")
     print(f"SUBJECT: {subject}\n")
     print(body)
 

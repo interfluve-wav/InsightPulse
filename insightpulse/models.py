@@ -3,7 +3,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 
 
 @dataclass
@@ -14,8 +13,8 @@ class WorkItem:
     source: str  # "linear", "github", "notion"
     url: str
     status: str
-    completed_at: Optional[datetime] = None
-    assignee: Optional[str] = None
+    completed_at: datetime | None = None
+    assignee: str | None = None
     labels: list[str] = field(default_factory=list)
     extra: dict = field(default_factory=dict)
 

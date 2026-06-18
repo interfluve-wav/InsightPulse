@@ -1,14 +1,10 @@
 PERIOD: 2026-06-09 to 2026-06-13
 --- LINEAR (leads pipeline) ---
-Completed (converted): 22826 | In Progress (unconverted): 77174 | Blocked: 0
+Completed (converted): 13 | In Progress (unconverted): 7 | Blocked: 0
 
 Notable items:
   Enterprise leads (top 5 by ICP score):
-  - James Rhodes | ICP=92 | Paid Leads | Web & Internet
-  - Tyler Sparks | ICP=92 | Paid Leads | Web & Internet
-  - Thomas Martin Jr. | ICP=92 | Paid Leads | Transportation
-  - Cheryl West | ICP=92 | Paid Leads | Financial Services
-  - Gail Lopez | ICP=92 | Paid Leads | Transportation
+
 
 --- GITHUB ---
 No PRs this week (pipeline work in progress)

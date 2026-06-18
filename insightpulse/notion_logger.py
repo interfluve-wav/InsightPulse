@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Optional
 
 import requests
 
@@ -34,9 +33,9 @@ def log_to_notion(
     risks: list[str],
     next_week: list[str],
     sources_used: list[str],
-    page_id: Optional[str] = None,
-    api_key: Optional[str] = None,
-) -> Optional[str]:
+    page_id: str | None = None,
+    api_key: str | None = None,
+) -> str | None:
     """
     Append a weekly update as a new Notion page under the configured log page.
 
@@ -141,7 +140,7 @@ def log_to_notion(
         return None
 
 
-def create_log_database(parent_page_id: str, api_key: Optional[str] = None) -> Optional[str]:
+def create_log_database(parent_page_id: str, api_key: str | None = None) -> str | None:
     """
     Create a new Notion database under parent_page_id for logging InsightPulse updates.
     Returns the database ID.

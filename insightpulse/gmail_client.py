@@ -1,20 +1,19 @@
 """
 InsightPulse — Gmail Client
 
-Sends update emails via Gmail SMTP (simple, no OAuth for personal use).
+Sends update emails via Resend API (preferred) or Gmail SMTP (fallback).
 For production / team use: switch to Gmail OAuth2 (google-auth library).
 """
 from __future__ import annotations
 
 import logging
-import os
+import smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-import smtplib
 
 import requests
 
-from insightpulse.config import load_config, _get
+from insightpulse.config import _get, load_config
 
 logger = logging.getLogger(__name__)
 

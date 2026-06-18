@@ -9,11 +9,9 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
-import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import requests
 
@@ -27,14 +25,14 @@ logger = logging.getLogger(__name__)
 # Helpers
 # ============================================================
 
-def _github_headers(token: Optional[str]) -> dict:
+def _github_headers(token: str | None) -> dict:
     headers = {"Accept": "application/vnd.github.v3+json"}
     if token:
         headers["Authorization"] = f"token {token}"
     return headers
 
 
-def _parse_date(val: Any) -> Optional[datetime]:
+def _parse_date(val: Any) -> datetime | None:
     """Parse an ISO date string or return None."""
     if val is None:
         return None
@@ -46,7 +44,7 @@ def _parse_date(val: Any) -> Optional[datetime]:
         return None
 
 
-def _in_range(item_dt: Optional[datetime], start: datetime, end: datetime) -> bool:
+def _in_range(item_dt: datetime | None, start: datetime, end: datetime) -> bool:
     if item_dt is None:
         return False
     return start <= item_dt.replace(tzinfo=None) <= end.replace(tzinfo=None)
@@ -481,7 +479,7 @@ def empty_metrics(source: str, config: Config) -> TeamMetrics:
     )
 
 
-def aggregate(config: Optional[Config] = None) -> AggregatedData:
+def aggregate(config: Config | None = None) -> AggregatedData:
     """Run all enabled source fetchers and return aggregated data."""
     if config is None:
         config = load_config()

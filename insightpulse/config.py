@@ -5,7 +5,6 @@ import os
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Optional
 
 from dotenv import load_dotenv
 
@@ -15,7 +14,7 @@ load_dotenv()
 PROJECT_ROOT = Path(__file__).parent.parent
 
 
-def _get(env_var: str, default: Optional[str] = None) -> Optional[str]:
+def _get(env_var: str, default: str | None = None) -> str | None:
     val = os.getenv(env_var, default)
     return val if val not in (None, "") else None
 
@@ -23,9 +22,9 @@ def _get(env_var: str, default: Optional[str] = None) -> Optional[str]:
 # ---------- LLM ----------
 LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "fireworks")  # fireworks | mistral | groq
 LLM_MODEL: str = os.getenv("LLM_MODEL", "deepseek-v3")
-FIREWORKS_API_KEY: Optional[str] = _get("FIREWORKS_API_KEY")
-MISTRAL_API_KEY: Optional[str] = _get("MISTRAL_API_KEY")
-GROQ_API_KEY: Optional[str] = _get("GROQ_API_KEY")
+FIREWORKS_API_KEY: str | None = _get("FIREWORKS_API_KEY")
+MISTRAL_API_KEY: str | None = _get("MISTRAL_API_KEY")
+GROQ_API_KEY: str | None = _get("GROQ_API_KEY")
 
 # ---------- Date range ----------
 def get_week_range() -> tuple[datetime, datetime]:
@@ -43,7 +42,7 @@ def get_week_range() -> tuple[datetime, datetime]:
 class SourceConfig:
     enabled: bool
     # Auth / identifiers — set to None if not configured
-    api_key: Optional[str] = None
+    api_key: str | None = None
     extra: dict = field(default_factory=dict)
 
 
@@ -52,9 +51,9 @@ class Config:
     # LLM
     llm_provider: str = LLM_PROVIDER  # fireworks | mistral | groq
     llm_model: str = LLM_MODEL
-    fireworks_api_key: Optional[str] = FIREWORKS_API_KEY
-    mistral_api_key: Optional[str] = MISTRAL_API_KEY
-    groq_api_key: Optional[str] = GROQ_API_KEY
+    fireworks_api_key: str | None = FIREWORKS_API_KEY
+    mistral_api_key: str | None = MISTRAL_API_KEY
+    groq_api_key: str | None = GROQ_API_KEY
 
     # Sources
     linear: SourceConfig = field(
@@ -100,10 +99,10 @@ class Config:
             r.strip() for r in (_get("EMAIL_RECIPIENTS") or "").split(",") if r.strip()
         ]
     )
-    gmail_app_password: Optional[str] = _get("GMAIL_APP_PASSWORD")
+    gmail_app_password: str | None = _get("GMAIL_APP_PASSWORD")
 
     # Notion log
-    notion_log_page_id: Optional[str] = _get("NOTION_LOG_PAGE_ID")
+    notion_log_page_id: str | None = _get("NOTION_LOG_PAGE_ID")
 
     # Derived
     period_start: datetime = field(default_factory=lambda: get_week_range()[0])
