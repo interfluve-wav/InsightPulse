@@ -1,0 +1,27 @@
+# GitHub Sponsors configuration
+# https://docs.github.com/en/sponsors/sponsoring-open-source-contributors
+
+github: [your-username]
+open_collective: # not used but supported
+ko_fi: # not used but supported
+tidelift: # not used but supported
+liberapay: # not used but supported
+issuehunt: # not used but supported
+
+# Optional tier definitions
+# https://docs.github.com/en/sponsors/receiving-sponsorships-through-github-sponsors/about-github-sponsors-for-maintainers
+tiers:
+  - name: Backer
+    description: |
+      Support ongoing development of InsightPulse. Get your name in the README.
+    monthly_price: 5
+  - name: Sponsor
+    description: |
+      Support development and get priority on issues / feature requests.
+      Listed in the README and the in-app "About" dialog.
+    monthly_price: 25
+  - name: Enterprise sponsor
+    description: |
+      Logo on the project website + README, quarterly call with maintainer,
+      and your team's logo on the landing page.
+    monthly_price: 250

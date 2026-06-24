@@ -1,7 +1,7 @@
-"""InsightPulse — __init__.
+"""InsightPulse — automated stakeholder update pipeline."""
 
-Exposes the public API. Import this rather than sub-modules directly.
-"""
 from __future__ import annotations
 
-__all__ = []
+from insightpulse.version import __version__
+
+__all__ = ["__version__"]

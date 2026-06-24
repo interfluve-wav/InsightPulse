@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>InsightPulse — Weekly stakeholder updates, automated</title>
+<style>
+  :root {
+    --bg: #fafaf9;
+    --fg: #1c1917;
+    --fg-muted: #57534e;
+    --fg-faint: #a8a29e;
+    --border: #e7e5e4;
+    --border-strong: #d6d3d1;
+    --card: #ffffff;
+    --accent: #0f172a;
+    --accent-fg: #fafaf9;
+    --success: #15803d;
+    --error: #b91c1c;
+    --warn: #b45309;
+    --code-bg: #f5f5f4;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--fg);
+    line-height: 1.5;
+    font-size: 15px;
+  }
+  .container { max-width: 920px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  header { margin-bottom: 2.5rem; }
+  header h1 { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; }
+  header p { color: var(--fg-muted); margin-top: 0.25rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    margin-bottom: 1.25rem;
+  }
+  .card h2 {
+    font-size: 0.95rem;
+    font-weight: 600;
+    margin-bottom: 0.875rem;
+    color: var(--fg-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .row { display: flex; gap: 0.75rem; align-items: end; flex-wrap: wrap; }
+  .row > * { flex: 1; min-width: 140px; }
+  label { display: block; font-size: 0.8rem; color: var(--fg-muted); margin-bottom: 0.25rem; font-weight: 500; }
+  input[type="text"], input[type="password"], input[type="date"], textarea, select {
+    width: 100%;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background: var(--card);
+    color: var(--fg);
+  }
+  input:focus, textarea:focus, select:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+  }
+  .check { display: flex; align-items: center; gap: 0.4rem; font-size: 0.85rem; color: var(--fg-muted); min-width: 0; flex: 0 0 auto; padding-bottom: 0.5rem; }
+  .check input { width: auto; }
+  button {
+    background: var(--accent);
+    color: var(--accent-fg);
+    border: none;
+    padding: 0.55rem 1.1rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  button:hover { background: #1e293b; }
+  button:disabled { background: var(--fg-faint); cursor: not-allowed; }
+  button.secondary { background: var(--card); color: var(--fg); border: 1px solid var(--border-strong); }
+  button.secondary:hover { background: var(--code-bg); }
+  button.danger { background: var(--error); }
+  pre, code {
+    font-family: "SF Mono", Monaco, "Cascadia Code", "Courier New", monospace;
+    font-size: 0.85rem;
+  }
+  pre {
+    background: var(--code-bg);
+    padding: 1rem;
+    border-radius: 6px;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    line-height: 1.55;
+  }
+  .subject {
+    font-weight: 600;
+    font-size: 1rem;
+    margin-bottom: 0.5rem;
+    color: var(--fg);
+  }
+  .status {
+    display: inline-block;
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .status-sent { background: #dcfce7; color: var(--success); }
+  .status-failed { background: #fee2e2; color: var(--error); }
+  .status-skipped { background: #fef3c7; color: var(--warn); }
+  .status-none { background: var(--code-bg); color: var(--fg-muted); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 0.5rem 0.65rem; font-size: 0.85rem; }
+  th { color: var(--fg-muted); font-weight: 500; border-bottom: 1px solid var(--border); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; }
+  td { border-bottom: 1px solid var(--border); }
+  tr.row-clickable { cursor: pointer; }
+  tr.row-clickable:hover { background: var(--code-bg); }
+  .empty { color: var(--fg-faint); font-size: 0.9rem; padding: 0.5rem 0; font-style: italic; }
+  .toast {
+    position: fixed; bottom: 1.5rem; right: 1.5rem;
+    background: var(--accent); color: var(--accent-fg);
+    padding: 0.7rem 1.1rem; border-radius: 6px;
+    font-size: 0.85rem;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 0.2s, transform 0.2s;
+    pointer-events: none;
+    max-width: 380px;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.error { background: var(--error); }
+  .toast.success { background: var(--success); }
+  details { margin-top: 0.5rem; }
+  details summary { cursor: pointer; color: var(--fg-muted); font-size: 0.85rem; padding: 0.4rem 0; }
+  details summary:hover { color: var(--fg); }
+  .spinner {
+    display: inline-block; width: 12px; height: 12px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    margin-right: 0.4rem;
+    vertical-align: -1px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .footer { margin-top: 2.5rem; color: var(--fg-faint); font-size: 0.8rem; text-align: center; }
+  .footer code { background: var(--code-bg); padding: 0.1rem 0.3rem; border-radius: 3px; }
+  .badge {
+    display: inline-block;
+    padding: 0.1rem 0.4rem;
+    background: var(--code-bg);
+    border-radius: 3px;
+    font-size: 0.7rem;
+    color: var(--fg-muted);
+    font-family: "SF Mono", monospace;
+    margin-left: 0.4rem;
+  }
+  .meta { font-size: 0.8rem; color: var(--fg-muted); margin-top: 0.5rem; }
+  .sources { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+  .source-tag { background: var(--code-bg); padding: 0.1rem 0.4rem; border-radius: 3px; font-size: 0.75rem; color: var(--fg-muted); }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>InsightPulse</h1>
+    <p>Weekly stakeholder updates, automated. Pulls data from your tools, writes a structured email, sends it.</p>
+  </header>
+
+  <!-- Settings -->
+  <div class="card" id="settings-card">
+    <h2>Settings</h2>
+    <div class="row">
+      <div style="flex: 2;">
+        <label for="api-token">API token <span class="badge">required</span></label>
+        <input type="password" id="api-token" placeholder="paste INSIGHTPULSE_API_TOKEN" autocomplete="off" />
+      </div>
+      <div style="flex: 0; min-width: auto;">
+        <button class="secondary" id="save-token">Save</button>
+      </div>
+    </div>
+    <div class="meta" id="token-status">No token saved. The API refuses to start without one — see <code>.env.example</code>.</div>
+  </div>
+
+  <!-- Generate -->
+  <div class="card">
+    <h2>Generate update</h2>
+    <div class="row">
+      <div>
+        <label for="period-start">Period start</label>
+        <input type="date" id="period-start" />
+      </div>
+      <div>
+        <label for="period-end">Period end</label>
+        <input type="date" id="period-end" />
+      </div>
+      <div class="check">
+        <input type="checkbox" id="dry-run" checked />
+        <label for="dry-run" style="margin: 0;">Dry run</label>
+      </div>
+      <div class="check">
+        <input type="checkbox" id="live-test" />
+        <label for="live-test" style="margin: 0;">Live test</label>
+      </div>
+      <div style="flex: 0; min-width: auto;">
+        <button id="generate-btn">Generate</button>
+      </div>
+    </div>
+    <div class="meta">Default period: this week (Mon–Sun). Dry run synthesizes without sending email or creating Notion log.</div>
+  </div>
+
+  <!-- Output -->
+  <div class="card" id="output-card" style="display: none;">
+    <h2>Generated update</h2>
+    <div class="subject" id="out-subject"></div>
+    <pre id="out-body"></pre>
+    <div class="meta" id="out-meta"></div>
+  </div>
+
+  <!-- History -->
+  <div class="card">
+    <h2>History <span class="badge" id="history-count">0</span></h2>
+    <div id="history-table-wrap">
+      <p class="empty" id="history-empty">No runs yet. Click "Generate" to create one.</p>
+      <table id="history-table" style="display: none;">
+        <thead>
+          <tr>
+            <th>Period</th>
+            <th>Started</th>
+            <th>Email</th>
+            <th>Notion</th>
+            <th>Subject</th>
+          </tr>
+        </thead>
+        <tbody id="history-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Run details (populated when a history row is clicked) -->
+  <div class="card" id="run-details" style="display: none;">
+    <h2>Run details <span class="badge" id="run-period-key"></span></h2>
+    <div id="run-details-body"></div>
+  </div>
+
+  <div class="footer">
+    InsightPulse <code>v0.2.0</code> &middot; <a href="/docs" style="color: var(--fg-muted);">API docs</a> &middot; <a href="/health" style="color: var(--fg-muted);">health</a>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const TOKEN_KEY = "insightpulse_api_token";
+
+  // ---------- helpers ----------
+  function showToast(msg, kind) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.className = "toast show" + (kind ? " " + kind : "");
+    setTimeout(() => t.classList.remove("show"), 3000);
+  }
+
+  function getToken() {
+    return localStorage.getItem(TOKEN_KEY) || "";
+  }
+
+  function setToken(v) {
+    if (v) localStorage.setItem(TOKEN_KEY, v);
+    else localStorage.removeItem(TOKEN_KEY);
+  }
+
+  function tokenStatus() {
+    const t = getToken();
+    $("token-status").textContent = t
+      ? "Token saved. Sent on every API request as Authorization: Bearer …"
+      : "No token saved. The API refuses to start without one — see .env.example.";
+  }
+
+  async function api(path, opts) {
+    opts = opts || {};
+    const token = getToken();
+    if (!token) {
+      throw new Error("No API token saved. Set one above first.");
+    }
+    const headers = Object.assign(
+      { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+      opts.headers || {}
+    );
+    const resp = await fetch(path, Object.assign({}, opts, { headers }));
+    if (!resp.ok) {
+      let detail = "";
+      try {
+        const body = await resp.json();
+        detail = body.detail || JSON.stringify(body);
+      } catch (_) { /* ignore */ }
+      throw new Error(`HTTP ${resp.status}${detail ? ": " + detail : ""}`);
+    }
+    return resp.json();
+  }
+
+  function fmtDate(s) {
+    if (!s) return "—";
+    return s.replace("T", " ").slice(0, 19);
+  }
+
+  function statusClass(s) {
+    if (s === "sent") return "status-sent";
+    if (s === "failed") return "status-failed";
+    if (s === "skipped") return "status-skipped";
+    return "status-none";
+  }
+
+  // ---------- period defaults ----------
+  function setDefaultPeriod() {
+    const today = new Date();
+    const day = today.getUTCDay();
+    const dow = day === 0 ? 7 : day;
+    const mon = new Date(today);
+    mon.setUTCDate(today.getUTCDate() - (dow - 1));
+    const sun = new Date(mon);
+    sun.setUTCDate(mon.getUTCDate() + 6);
+    $("period-start").value = mon.toISOString().slice(0, 10);
+    $("period-end").value = sun.toISOString().slice(0, 10);
+  }
+
+  // ---------- generate ----------
+  async function generate() {
+    const btn = $("generate-btn");
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>Running…';
+    $("output-card").style.display = "none";
+    try {
+      const body = {
+        dry_run: $("dry-run").checked,
+        live_test: $("live-test").checked,
+      };
+      const ps = $("period-start").value;
+      const pe = $("period-end").value;
+      if (ps) body.period_start = ps + "T00:00:00+00:00";
+      if (pe) body.period_end = pe + "T23:59:59+00:00";
+      await api("/runs", { method: "POST", body: JSON.stringify(body) });
+      // Background task — wait a few seconds and poll the run
+      showToast("Run started. Polling for result…", "success");
+      const periodKey = (ps || "").slice(0, 10);
+      const run = await pollForRun(periodKey);
+      renderOutput(run);
+      await loadHistory();
+    } catch (e) {
+      showToast(e.message, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Generate";
+    }
+  }
+
+  async function pollForRun(periodKey, maxAttempts) {
+    maxAttempts = maxAttempts || 30;
+    for (let i = 0; i < maxAttempts; i++) {
+      try {
+        const r = await api("/runs/" + periodKey);
+        if (r.completed_at) return r;
+      } catch (e) { /* not ready yet, 404 is fine */ }
+      await new Promise((res) => setTimeout(res, 1000));
+    }
+    return null;
+  }
+
+  function renderOutput(run) {
+    if (!run) {
+      showToast("Run didn't complete in time. Check history.", "error");
+      return;
+    }
+    $("output-card").style.display = "block";
+    $("out-subject").textContent = run.subject || "(no subject)";
+    $("out-body").textContent = run.body || "(no body)";
+    const sources = (run.sources || []).map((s) => `<span class="source-tag">${s}</span>`).join(" ");
+    const status = run.email_status || "—";
+    $("out-meta").innerHTML =
+      `<div class="sources">${sources || '<span class="empty">no sources</span>'}</div>` +
+      `<div class="meta" style="margin-top: 0.4rem;">` +
+      `Email: <span class="status ${statusClass(status)}">${status}</span> · ` +
+      (run.log_url ? `Notion: <a href="${run.log_url}" target="_blank">view log</a> · ` : "") +
+      `Period: ${run.period_start ? run.period_start.slice(0, 10) : "?"} → ${run.period_end ? run.period_end.slice(0, 10) : "?"}` +
+      `</div>`;
+  }
+
+  // ---------- history ----------
+  async function loadHistory() {
+    try {
+      const rows = await api("/runs?limit=20");
+      $("history-count").textContent = rows.length;
+      if (rows.length === 0) {
+        $("history-empty").style.display = "block";
+        $("history-table").style.display = "none";
+        return;
+      }
+      $("history-empty").style.display = "none";
+      $("history-table").style.display = "table";
+      const tbody = $("history-tbody");
+      tbody.innerHTML = "";
+      for (const r of rows) {
+        const tr = document.createElement("tr");
+        tr.className = "row-clickable";
+        tr.dataset.period = r.period_key || "";
+        const notionMark = r.log_url ? "✓" : "—";
+        const subject = (r.subject || "—").slice(0, 60);
+        tr.innerHTML = `
+          <td>${r.period_key || "—"}</td>
+          <td>${fmtDate(r.started_at)}</td>
+          <td><span class="status ${statusClass(r.email_status)}">${r.email_status || "—"}</span></td>
+          <td>${notionMark}</td>
+          <td>${subject}</td>
+        `;
+        tr.addEventListener("click", () => showRunDetails(r.period_key));
+        tbody.appendChild(tr);
+      }
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  }
+
+  async function showRunDetails(periodKey) {
+    if (!periodKey) return;
+    try {
+      const r = await api("/runs/" + periodKey);
+      const card = $("run-details");
+      card.style.display = "block";
+      $("run-period-key").textContent = periodKey;
+      const sources = (r.sources || []).map((s) => `<span class="source-tag">${s}</span>`).join(" ");
+      const status = r.email_status || "—";
+      const highlights = (r.highlights || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("");
+      const risks = (r.risks || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("");
+      const nextWeek = (r.next_week || []).map((h) => `<li>${escapeHtml(h)}</li>`).join("");
+      $("run-details-body").innerHTML = `
+        <div class="meta">Started: ${fmtDate(r.started_at)} · Completed: ${fmtDate(r.completed_at)}</div>
+        <div class="meta">Email: <span class="status ${statusClass(status)}">${status}</span> · Sources: ${sources || "—"}</div>
+        <div class="meta" style="margin-top: 0.5rem;"><strong>${escapeHtml(r.subject || "")}</strong></div>
+        <pre style="margin-top: 0.5rem;">${escapeHtml(r.body || "")}</pre>
+        ${highlights ? `<details><summary>Highlights (${r.highlights.length})</summary><ul>${highlights}</ul></details>` : ""}
+        ${risks ? `<details><summary>Risks (${r.risks.length})</summary><ul>${risks}</ul></details>` : ""}
+        ${nextWeek ? `<details><summary>Next week (${r.next_week.length})</summary><ul>${nextWeek}</ul></details>` : ""}
+        ${r.log_url ? `<div class="meta"><a href="${r.log_url}" target="_blank">View Notion log</a></div>` : ""}
+      `;
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+      showToast(e.message, "error");
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ---------- init ----------
+  function init() {
+    $("api-token").value = getToken();
+    tokenStatus();
+    setDefaultPeriod();
+    $("save-token").addEventListener("click", () => {
+      setToken($("api-token").value.trim());
+      tokenStatus();
+      showToast("Token saved.", "success");
+    });
+    $("generate-btn").addEventListener("click", generate);
+    loadHistory();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>

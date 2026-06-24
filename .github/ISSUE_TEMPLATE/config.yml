@@ -1,0 +1,30 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 💬 Discussions (questions + ideas)
+    url: https://github.com/your-org/insightpulse/discussions
+    about: Use this for questions, ideas, or to show off what you built
+  - name: 📖 Documentation
+    url: https://github.com/your-org/insightpulse#readme
+    about: Start with the README and `make help`
+  - name: 🔒 Security issues
+    url: https://github.com/your-org/insightpulse/security/advisories/new
+    about: Please report security issues privately, not as public issues
+issue_template_body: |
+  <!-- Thanks for filing an issue! Please fill out the sections below. -->
+  <!-- If this is a security issue, don't use this form — see SECURITY.md. -->
+chooser:
+  title: "What kind of issue is this?"
+  labels: ["triage"]
+  options:
+    - name: 🐛 Bug report
+      description: Something is broken or behaving unexpectedly
+      file: .github/ISSUE_TEMPLATE/bug_report.md
+    - name: ✨ Feature request
+      description: Suggest an idea or new capability
+      file: .github/ISSUE_TEMPLATE/feature_request.md
+    - name: 📖 Documentation
+      description: Fix a typo, clarify docs, or add an example
+      file: .github/ISSUE_TEMPLATE/documentation.md
+    - name: 🌱 Good first issue
+      description: I want to contribute — point me at something small
+      file: .github/ISSUE_TEMPLATE/good_first_issue.md

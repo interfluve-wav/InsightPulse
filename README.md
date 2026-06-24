@@ -1,274 +1,272 @@
-# InsightPulse — Automated Stakeholder Update Pipeline
+<div align="center">
 
-> Pulls data from Linear, GitHub, Notion, Stripe → LLM synthesizes a structured weekly update → sends via Gmail → logs to Notion.
+# InsightPulse
 
-**Stack:** Python + n8n + Fireworks AI + Gmail API + Notion API  
-**Cost:** ~$0.50/month | **Time to MVP:** ~4–6 hrs
+**Stop writing weekly updates. Start shipping them.**
+
+[![Tests](https://img.shields.io/badge/tests-127%20passing-brightgreen)]()
+[![Ruff](https://img.shields.io/badge/ruff-clean-brightgreen)]()
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/your-org)](https://github.com/sponsors/your-org)
+
+Pulls a week of work from your tools, has an LLM write a structured email, sends it, logs it to Notion.
+
+[Install](#install) · [Demo](#see-it-in-5-seconds) · [Why?](#why-insightpulse) · [CLI](#cli) · [Compare](#comparison) · [Contribute](CONTRIBUTING.md)
+
+</div>
 
 ---
 
-## Two Modes
+## See it in 5 seconds
 
-### Offline — ICP Lead Scoring (`--score-leads`)
-**No API keys needed.** Score any lead CSV against an ICP model, get tier assignments, top leads for outreach, and an email draft — all computed locally.
+No setup, no API keys, no network. Just `insightpulse demo`.
+
+<img src="docs/demo/demo.svg" alt="insightpulse demo — see the full pipeline output with zero setup" width="920">
 
 ```bash
-# Download sample data
-curl -L -o data/leads_and_customers.csv \
-  "https://raw.githubusercontent.com/yhat/demo-lead-scoring/master/data/leads-and-customers.csv"
-
-# Score leads and generate email draft
-python insightpulse/run.py --score-leads data/leads_and_customers.csv
+pip install insightpulse
+insightpulse demo      # sample data, shows what a real run looks like
+insightpulse init      # interactive setup wizard
+insightpulse run       # your first real weekly update
 ```
-
-Sample output from 100,000 leads:
-- Enterprise tier (ICP ≥ 60): **90.4% conversion rate** (4.0× lift vs baseline)
-- Mid-Market tier (ICP 30–59): 21.5% conversion rate
-- SMB tier (ICP < 30): 10.1% conversion rate
 
 ---
 
-### Online — Full Pipeline (needs API keys)
-Cron-triggered, fully automated: pulls live data from your tools → LLM synthesis → Gmail send → Notion log.
+## Why InsightPulse?
+
+You write a Friday status email. Every week. It takes 2-3 hours of copy-pasting from Linear → GitHub → Notion into something coherent. Then you forget half of what shipped.
+
+**InsightPulse does it for you.** It pulls this week's work from your tools, has an LLM write a structured email in your voice, sends it to your stakeholders, and logs the result as a Notion sub-page. The whole thing runs in 30 seconds.
+
+| | Without InsightPulse | With InsightPulse |
+|---|---|---|
+| Time per Friday update | 2-3 hours | 30 seconds |
+| What you remember | Half of it | Everything |
+| Tone | "I think we shipped some stuff" | Structured: shipped / at risk / next |
+| Audit trail | Search your sent mail | Notion sub-page per week |
+| Cost | $0 + your time | $0.50/mo (Groq free tier) |
+
+**It's open source.** No per-seat pricing, no vendor lock-in, no data leaving your control. Linear/GitHub/Notion/Slack data goes to an LLM (you pick the provider), gets redacted for secrets on the way out, and the resulting email + Notion log are yours forever.
+
+---
+
+## Comparison
+
+Most "weekly status update" tools are closed SaaS. InsightPulse is the open-source, self-hostable alternative.
+
+| | InsightPulse | Status Hero | Friday.app | Weekdone | 15Five |
+|---|---|---|---|---|---|
+| **Open source** | ✅ MIT | ❌ | ❌ | ❌ | ❌ |
+| **Self-hostable** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **CLI-first** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **No per-seat pricing** | ✅ (free) | $5/user/mo | $4/user/mo | $4/user/mo | $4/user/mo |
+| **Linear** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **GitHub PRs** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **Notion log** | ✅ | ❌ | ✅ | ❌ | ❌ |
+| **LLM-synthesized** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **Customizable output** | ✅ (greeting, sign-off, prompts) | ❌ | Limited | Limited | Limited |
+| **ICP lead scoring** | ✅ (bonus) | ❌ | ❌ | ❌ | ❌ |
+
+---
+
+## Install
 
 ```bash
-cp .env.example .env
-# Fill in: FIREWORKS_API_KEY, GMAIL_APP_PASSWORD, LINEAR_API_KEY, etc.
+pip install insightpulse
+```
 
-python insightpulse/run.py              # Full pipeline
-python insightpulse/run.py --dry-run   # Test: aggregate + synthesize, skip send/log
+That's it. Python 3.11+, no other system dependencies. Works on macOS, Linux, Windows.
+
+**From source (for development):**
+```bash
+git clone https://github.com/your-org/insightpulse.git
+cd insightpulse
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev,pandas]"
+```
+
+**Docker:**
+```bash
+docker build -t insightpulse:dev .
+docker run --rm -p 8000:8000 \
+  -e INSIGHTPULSE_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))") \
+  -v $(pwd)/.env:/app/.env:ro \
+  -v insightpulse-data:/data \
+  insightpulse:dev
 ```
 
 ---
 
-## The Problem It Solves
+## Quick start
 
-PMs and analysts spend **2–3 hrs/week** pulling numbers from 5 different tools into a weekly status update:
+```bash
+# 1. See it work (no setup needed)
+insightpulse demo
 
+# 2. Set up for real
+insightpulse init          # interactive wizard — picks LLM, sources, etc.
+
+# 3. Run
+insightpulse run --dry-run # synthesize without sending
+insightpulse run --live-test # full pipeline, [TEST] markers
+insightpulse run           # go live (email + Notion log)
+
+# 4. Schedule it (cron, n8n, GitHub Actions — your choice)
+0 9 * * FRI  cd /path && /path/.venv/bin/insightpulse run
 ```
-Open Linear  → filter completed issues  → copy-paste
-Open GitHub  → count merged PRs          → copy-paste
-Open Notion  → check wiki changes        → copy-paste
-Format Gmail  → send
-```
 
-InsightPulse automates the data-pulling and synthesis. The human reviews and sends.
+That's the whole loop. 60 seconds from `pip install` to your first automated Friday email.
 
 ---
 
-## The Product Insight
+## CLI
 
-**The structured format is the product.** Every manager accepts this three-section structure without editing:
+```bash
+insightpulse demo                # see it work — no setup, no API keys
+insightpulse init                # interactive setup wizard — create your .env
+insightpulse run [--dry-run|--live-test]
+                                 # full pipeline (aggregate → synthesize → email → log)
+insightpulse status              # at-a-glance config + last run + health
+insightpulse doctor              # validate env + probe each configured API
+insightpulse history [--limit N] # see past runs
+insightpulse init-log            # create the Notion log database
+insightpulse serve               # start the web UI + API
+insightpulse score-leads <csv>   # ICP lead scoring (offline; needs pandas)
+insightpulse version              # print version
+```
 
-| Section | What goes in it |
-|---|---|
-| **HIGHLIGHTS** | What shipped, what moved forward — specific, active voice |
-| **RISKS** | What's blocked or behind schedule — not optional |
-| **NEXT WEEK** | 2–3 most important things coming up |
+Run `insightpulse --help` for the full reference with examples.
 
-This isn't arbitrary — it's the structure Sprint Retrospectives and weekly 1:1 agendas converge on naturally.
+---
+
+## HTTP API (additional surface)
+
+The same pipeline, over JSON. `insightpulse serve` starts a FastAPI service at <http://localhost:8000>:
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| GET | `/` | open | Web UI (single-page app, no build step) |
+| GET | `/health` | open | Liveness probe |
+| GET | `/ready` | open | Doctor readiness (503 if any source errors) |
+| GET | `/docs` | open | OpenAPI / Swagger UI |
+| POST | `/runs` | bearer | Trigger a pipeline run (returns 202, runs in background) |
+| GET | `/runs` | bearer | History of past runs |
+| GET | `/runs/{period_key}` | bearer | Full run details (subject, body, highlights, risks, sources) |
+| GET | `/runs/{period_key}/update` | bearer | Rendered email (subject + body) |
+| POST | `/runs/{period_key}/resend` | bearer | Re-send the email for a past run |
+
+The API token is read from `INSIGHTPULSE_API_TOKEN`. If unset, the server auto-generates a temporary one and prints it at startup.
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│  [Cron: Friday 8am]  OR  python run.py --score-leads      │
-└─────────────────────────────────────────────────────────────┘
-                              │
-            ┌─────────────────┴──────────────────┐
-            │                                   │
-   ┌────────▼────────┐              ┌────────────▼─────────┐
-   │ data_aggregator │              │ --score-leads mode   │
-   │ (Linear/GH/     │              │ ICP scorer + email  │
-   │  Notion/Stripe) │              │ draft (fully offline)│
-   └────────┬────────┘              └─────────────────────┘
-            │                                   │
-   ┌────────▼────────────────────────────────────────────┐
-   │ LLM Synthesize (Fireworks AI — DeepSeek V3)         │
-   └────────┬────────────────────────────────────────────┘
-            │
-   ┌────────┴────────┐   ┌────────────┐   ┌──────────┐
-   │ Gmail Send      │   │ Notion Log │   │ Slack    │
-   └─────────────────┘   └────────────┘   └──────────┘
+[insightpulse run]                       [insightpulse serve :8000]
+        │                                          │
+        ▼                                          ▼
+┌──────────────────┐                    ┌──────────────────┐
+│   pipeline.py    │◄───── shares ──────│     api.py       │
+│   (the engine)   │                    │   (HTTP layer)   │
+└────┬─────────────┘                    └────┬─────────────┘
+     │                                       │
+     │    ┌──────────┐  ┌──────────┐         │
+     ├───►│  Notion  │  │  Linear  │         │
+     │    └────┬─────┘  └────┬─────┘         │
+     │    ┌────▼─────┐  ┌────▼─────┐         │
+     ├───►│  GitHub  │  │  Slack   │         │
+     │    └────┬─────┘  └────┬─────┘         │
+     │    ┌────▼─────┐         │             │
+     └───►│ Stripe  │         │             │
+          └────┬─────┘         │             │
+               │               │             │
+               ▼               ▼             ▼
+        ┌──────────────────────────────────────┐
+        │  LLM synthesis (Groq / Fireworks / Mistral)
+        │  + risk pre-extraction (optional)    │
+        │  + output scrubbing (redact.py)       │
+        └────────────────┬─────────────────────┘
+                         │
+              ┌──────────┴──────────┐
+              ▼                     ▼
+        ┌──────────┐         ┌──────────────┐
+        │  Resend  │         │  Notion log  │
+        │  (email) │         │  (sub-page)  │
+        └──────────┘         └──────────────┘
 ```
 
-### n8n Orchestration (production)
-```
-[Cron: Friday 8am]
-  → [Python: data_aggregator.py → raw JSON]
-  → [LLM: synthesize → structured update]
-  → [Gmail: send to stakeholders]
-  → [Notion: append to log page]
-```
+One file per concern:
+- `cli.py` — subcommands (CLI is the primary surface)
+- `api.py` — FastAPI + web UI
+- `pipeline.py` — the shared engine both call into
+- `data_aggregator.py` — per-source fetchers
+- `llm_synthesizer.py` — LLM call + parser + risk pre-extract
+- `redact.py` — secret / PII scrubbing (defense in depth)
+- `state.py` — SQLite state store (idempotency, history)
+- `doctor.py` — env + per-source health checks
+- `models.py` — dataclasses (`WorkItem`, `TeamMetrics`, `SynthesizedUpdate`)
 
 ---
 
-## Source Integrations
+## Source integrations
 
 | Source | What it pulls | Required |
 |---|---|---|
-| **Linear** | Completed + in-progress issues, blocked | `LINEAR_API_KEY` |
-| **GitHub** | Merged PRs this week | `GITHUB_TOKEN` |
-| **Notion** | Recently edited pages | `NOTION_API_KEY` |
-| **Stripe** | MRR, new customers, churn | `STRIPE_API_KEY` |
-| **Slack** | #wins and #blockers messages | `SLACK_BOT_TOKEN` |
+| **Notion** | Recently edited pages (14-day rolling window) | optional |
+| **Linear** | Completed + in-progress issues | optional |
+| **GitHub** | Merged PRs (per-repo or org) | optional |
+| **Slack** | `#wins` + `#blockers` messages | optional |
+| **Stripe** | Active subscriptions → MRR | optional |
 
-All optional — configure only the tools your team uses.
+Configure only the tools your team uses. Missing sources just contribute 0 items to the synthesis prompt.
+
+Sensitive-content filter on the Notion source: pages whose titles match common secret patterns (`api key`, `secret`, `bearer`, `connection string`, `endpoint url`, etc.) are dropped before the LLM sees them. Plus `insightpulse.redact` scrubs the LLM's output for credential formats + PII before it's persisted or sent.
 
 ---
 
-## Getting Started
+## ICP lead scoring (bonus)
 
-### 1. Clone and set up
+A bonus feature, included because the same ICP model is useful for sales/marketing teams:
 
 ```bash
-git clone https://github.com/interfluve-wav/Valeadator.git
-cd Valeadator
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+# Score any lead CSV
+insightpulse score-leads data/leads.csv
 ```
 
-### 2. Configure environment
+Two dataset formats supported, auto-detected:
+- **yhat 100k** (default) — `attended_webinar`, `company_size`, `industry`, etc.
+- **Kaggle 9.2k** (Lead Scoring X Education) — `Lead Origin`, `Lead Quality`, etc.
 
-```bash
-cp .env.example .env
-# Edit .env with your API keys
-```
-
-Minimum needed for online pipeline:
-```
-FIREWORKS_API_KEY=fw_xxx...
-GMAIL_APP_PASSWORD=xxxx...
-GMAIL_FROM=you@gmail.com
-EMAIL_RECIPIENTS=manager@company.com,skip@company.com
-```
-
-### 3. Run
-
-```bash
-# --- Offline ICP scoring demo (no API keys needed) ---
-python insightpulse/run.py --score-leads data/leads_and_customers.csv
-
-# --- Online pipeline (needs API keys) ---
-python insightpulse/run.py --dry-run   # test without sending
-python insightpulse/run.py              # live run
-
-# --- n8n (production scheduling) ---
-# Import n8n/insightpulse_workflow.json into n8n and activate
-```
+Output: tier assignment (Enterprise / Mid-Market / SMB), top-10 outreach list, and a sample email draft.
 
 ---
 
-## ICP Scoring — How It Works
+## Documentation
 
-The `--score-leads` mode scores each lead against a configurable ICP (Ideal Customer Profile).
-
-**Default ICP weights** (derived from EDA on the demo dataset):
-
-| Signal | Weight | Observed Lift |
-|---|---|---|
-| `attended_webinar` | 30% | 5.94× |
-| `registered_for_webinar` | 20% | 4.60× |
-| `acquisition_channel=Paid Leads` | 12% | 2.00× |
-| `company_size` 251+ employees | 12% | 1.50× |
-| `completed_form` | 10% | 1.27× |
-| `visited_pricing` | 8% | 1.26× |
-| `industry` Financial/Web | 8% | 1.20× |
-
-**Tier assignment:**
-- Enterprise: ICP score ≥ 60
-- Mid-Market: ICP score 30–59
-- SMB: ICP score < 30
-
-**Required CSV columns:** `attended_webinar`, `registered_for_webinar`, `completed_form`, `visited_pricing`, `acquisition_channel`, `company_size`, `industry`, `converted` (optional, for validation).
+- **[Quick start](#quick-start)** — start here
+- **[CLI reference](#cli)** — every command
+- **[HTTP API](#http-api-additional-surface)** — `/docs` after running `insightpulse serve`
+- **[CHANGELOG.md](CHANGELOG.md)** — release history
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** — how to contribute
+- **[SECURITY.md](SECURITY.md)** — threat model + reporting
+- **[API_KEYS.md](API_KEYS.md)** — where to get each key
+- **[Makefile](Makefile)** — `make test`, `make lint`, `make serve`, `make docker-run`
 
 ---
 
-## Output Format
+## License
 
-### ICP Score Output (`--score-leads`)
-```
-TOP 10 ENTERPRISE LEADS — READY FOR OUTREACH
-  1  Megan Blankenship    1000-10000   Paid Leads   Financial Services   ICP=92
-  2  Diane Peters         101-250      Paid Leads   Web & Internet       ICP=92
-  3  Kimberly Rodriguez   101-250      Paid Leads   Financial Services   ICP=92
-  ...
-```
+MIT © Suhaas — see [LICENSE](LICENSE).
 
-### Stakeholder Email (online pipeline)
-```
-SUBJECT: Weekly Update — Week of Jun 09
-
-HIGHLIGHTS
-• 105 new leads converted this week — 21% conversion rate
-• 10 enterprise leads identified with ICP 80+, all from Paid Leads channel
-• MRR at $12,400 — 105 new conversions offset by churn
-
-RISKS
-• 395 unconverted leads in pipeline — majority are SMB tier with <10% expected conversion
-• 0 GitHub PRs shipped this week — pipeline not yet in production
-
-NEXT WEEK
-• Prioritize outreach to top 10 enterprise leads (ICP 80+, attended webinar)
-• Ship lead scoring pipeline to production
-
----
-Generated by InsightPulse | Data from Linear, GitHub, Notion, Stripe
-```
+This project is not affiliated with Linear, GitHub, Notion, Stripe, Slack, Groq, Fireworks, Mistral, or Resend. All trademarks belong to their respective owners.
 
 ---
 
-## Project Structure
+<div align="center">
 
-```
-Valeadator/
-```
-├── requirements.txt
-├── .env.example
-├── .gitignore
-├── insightpulse/
-│   ├── __init__.py
-│   ├── config.py                 ← Config loading, date range, source flags
-│   ├── models.py                 ← WorkItem, TeamMetrics, AggregatedData, SynthesizedUpdate
-│   ├── prompts.py                ← SYNTHESIS_PROMPT (HIGHLIGHTS/RISKS/NEXT WEEK)
-│   ├── data_aggregator.py        ← Linear, GitHub, Notion, Stripe, Slack fetchers
-│   ├── llm_synthesizer.py        ← Fireworks AI synthesis + output parsing
-│   ├── gmail_client.py            ← Gmail SMTP send (App Password auth)
-│   ├── notion_logger.py           ← Notion page append + log DB creation
-│   └── run.py                    ← CLI: full pipeline + --score-leads
-├── n8n/
-│   ├── insightpulse_workflow.json
-│   └── README.md
-├── data/                         ← Download lead CSVs here
-│   └── leads_and_customers.csv   ← Download from GitHub (see --score-leads)
-└── tests/
-    └── test_data_aggregator.py
-```
+**[⭐ Star this repo](https://github.com/your-org/insightpulse)** if InsightPulse saves you time. It helps others find it.
 
----
+**[💖 Sponsor on GitHub Sponsors](https://github.com/sponsors/your-org)** if you want to support ongoing development.
 
-## Cost Breakdown
-
-| Service | Free Tier | Monthly Cost |
-|---|---|---|
-| n8n Cloud | 500 executions/mo | $0 |
-| Fireworks AI (DeepSeek V3) | $0.28/1M input, $0.28/1M output | ~$0.50 |
-| Gmail | Free (personal or Workspace) | $0 |
-| Notion | Free | $0 |
-| Linear | Free (up to 250 entities) | $0 |
-| GitHub | Free (public repos) | $0 |
-| **Total** | | **~$0.50/mo** |
-
----
-
-## Contributing
-
-PRs welcome. Please include tests for any new data source integrations.
-
----
-
-## Tags
-#automation #stakeholder-updates #n8n #llm #python #business-analytics #product-management #lead-scoring #icp #fireworks-ai
+</div>

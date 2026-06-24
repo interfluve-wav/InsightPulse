@@ -1,0 +1,40 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.git/
+.gitignore
+.github/
+.venv/
+venv/
+ENV/
+.env
+.env.*
+!.env.example
+
+# Tests / dev
+tests/
+pytest.ini
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Docs (not needed in image)
+docs/
+
+# Examples / data
+data/
+examples/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+README.md
+*.md
+LICENSE
+
+# OS
+.DS_Store
+*.icloud

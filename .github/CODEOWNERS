@@ -1,0 +1,18 @@
+# CODEOWNERS — default reviewers for paths
+# See https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/defining-the-owners-of-a-file-in-your-repository
+
+# Core code requires review from the core maintainer
+/insightpulse/             @your-username
+/insightpulse/api.py        @your-username
+/insightpulse/cli.py        @your-username
+/insightpulse/pipeline.py   @your-username
+
+# Tests and infra
+/tests/                     @your-username
+/.github/                  @your-username
+/pyproject.toml            @your-username
+/Dockerfile                 @your-username
+
+# Docs are open — anyone can approve
+# (uncomment the line below to require review for docs too)
+# /docs/                     @your-username

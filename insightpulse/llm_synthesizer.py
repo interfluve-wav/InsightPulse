@@ -3,19 +3,20 @@ InsightPulse — LLM Synthesizer
 
 Supports Fireworks AI, Mistral, and Groq via provider routing.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-import sys
-from pathlib import Path
 
 import requests
 
+from insightpulse import redact
 from insightpulse.config import load_config
 from insightpulse.models import AggregatedData, SynthesizedUpdate
 from insightpulse.prompts import (
     FALLBACK_PROMPT,
+    RISK_EXTRACTION_PROMPT,
     SYNTHESIS_PROMPT,
 )
 
@@ -111,7 +112,9 @@ def _format_work_data(data: AggregatedData) -> str:
 
     for name, metrics in data.sources.items():
         lines.append(f"--- {name.upper()} ---")
-        lines.append(f"Completed: {metrics.items_completed} | In Progress: {metrics.items_in_progress} | Blocked: {metrics.items_blocked}")
+        lines.append(
+            f"Completed: {metrics.items_completed} | In Progress: {metrics.items_in_progress} | Blocked: {metrics.items_blocked}"
+        )
         if metrics.summary:
             lines.append(f"Summary: {metrics.summary}")
 
@@ -121,7 +124,9 @@ def _format_work_data(data: AggregatedData) -> str:
                 assignee_str = f" (@{item.assignee})" if item.assignee else ""
                 date_str = f" [{item.completed_at.strftime('%m/%d')}]" if item.completed_at else ""
                 labels_str = f" [{', '.join(item.labels[:2])}]" if item.labels else ""
-                lines.append(f"  - {item.title} ({item.source}{date_str}{labels_str}{assignee_str})")
+                lines.append(
+                    f"  - {item.title} ({item.source}{date_str}{labels_str}{assignee_str})"
+                )
                 if item.url:
                     lines.append(f"    URL: {item.url}")
         lines.append("")
@@ -129,9 +134,134 @@ def _format_work_data(data: AggregatedData) -> str:
     return "\n".join(lines)
 
 
-def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
+def _format_extracted_risks(risks: list[dict]) -> str:
+    """Render the pre-extracted risk list as a prompt block.
+
+    Returns an empty string if no risks were extracted.
+    """
+    if not risks:
+        return ""
+    lines = ["", "PRE-EXTRACTED RISKS (from a dedicated risk-scanning pass):", ""]
+    for r in risks:
+        title = str(r.get("title", "")).strip()
+        desc = str(r.get("risk_description", "")).strip()
+        src = str(r.get("source", "")).strip()
+        iid = str(r.get("item_id", "")).strip()
+        if not title and not desc:
+            continue
+        prefix = f"[{src} {iid}]" if (src or iid) else ""
+        lines.append(f"- {prefix} {title} — {desc}".strip())
+    return "\n".join(lines) + "\n" if len(lines) > 3 else ""
+
+
+# Small models for the risk-extraction pass — fast + cheap
+_RISK_MODEL_BY_PROVIDER = {
+    "groq": "llama-3.1-8b-instant",
+    "fireworks": "accounts/fireworks/models/llama-v3p1-8b-instruct",
+    "mistral": "mistral-small-latest",
+}
+
+
+def pre_extract_risks(data: AggregatedData, config=None) -> list[dict]:
+    """
+    Run a dedicated risk-scanning LLM pass over the aggregated work data.
+
+    Returns a list of dicts: [{item_id, title, source, risk_description}, ...]
+    On any error, returns an empty list (the synthesis step continues without it).
+    """
+    if config is None:
+        config = load_config()
+
+    work_data_str = _format_work_data(data)
+    prompt = RISK_EXTRACTION_PROMPT.format(work_data=work_data_str)
+    messages = [
+        {
+            "role": "system",
+            "content": "You extract risk items from work data and return strict JSON. Never include prose.",
+        },
+        {"role": "user", "content": prompt},
+    ]
+
+    provider = config.llm_provider or "fireworks"
+    model = _RISK_MODEL_BY_PROVIDER.get(provider, _RISK_MODEL_BY_PROVIDER["fireworks"])
+    temperature = 0.0
+    max_tokens = 600
+
+    try:
+        if provider == "groq":
+            if not config.groq_api_key:
+                logger.debug("No GROQ_API_KEY for risk extraction; skipping")
+                return []
+            raw = _call_groq(messages, model, config.groq_api_key, temperature, max_tokens)
+        elif provider == "mistral":
+            if not config.mistral_api_key:
+                logger.debug("No MISTRAL_API_KEY for risk extraction; skipping")
+                return []
+            raw = _call_mistral(messages, model, config.mistral_api_key, temperature, max_tokens)
+        else:
+            if not config.fireworks_api_key:
+                logger.debug("No FIREWORKS_API_KEY for risk extraction; skipping")
+                return []
+            raw = _call_fireworks(
+                messages, model, config.fireworks_api_key, temperature, max_tokens
+            )
+    except Exception as exc:
+        logger.warning("Risk pre-extraction call failed: %s", exc)
+        return []
+
+    return _parse_risk_extraction(raw)
+
+
+def _parse_risk_extraction(raw: str) -> list[dict]:
+    """Parse the LLM's risk-extraction output. Tolerant of prose around the JSON."""
+    if not raw:
+        return []
+    text = raw.strip()
+    # Find the first { and the last }
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        logger.debug("Risk extraction: no JSON object found in output")
+        return []
+    candidate = text[start : end + 1]
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError as exc:
+        logger.debug("Risk extraction: JSON parse failed: %s", exc)
+        return []
+    if not isinstance(parsed, dict):
+        return []
+    risks = parsed.get("risks", [])
+    if not isinstance(risks, list):
+        return []
+    cleaned: list[dict] = []
+    for r in risks:
+        if not isinstance(r, dict):
+            continue
+        cleaned.append(
+            {
+                "item_id": str(r.get("item_id", "")).strip(),
+                "title": str(r.get("title", "")).strip(),
+                "source": str(r.get("source", "")).strip(),
+                "risk_description": str(r.get("risk_description", "")).strip(),
+            }
+        )
+    return cleaned
+
+
+def synthesize(
+    data: AggregatedData,
+    config=None,
+    extracted_risks: list[dict] | None = None,
+) -> SynthesizedUpdate:
     """
     Main entry point. Routes to Fireworks, Mistral, or Groq based on config.llm_provider.
+
+    Args:
+        data: Aggregated work data from all enabled sources.
+        config: Optional Config (loaded from .env if not provided).
+        extracted_risks: Optional pre-extracted risk items (from pre_extract_risks).
+            When provided, they are appended to the synthesis prompt as additional context.
     """
     if config is None:
         config = load_config()
@@ -140,16 +270,24 @@ def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
 
     # If no real data was collected, use the fallback prompt
     has_real_data = any(
-        m.items_completed > 0 or m.items_in_progress > 0
-        for m in data.sources.values()
+        m.items_completed > 0 or m.items_in_progress > 0 for m in data.sources.values()
     )
 
-    prompt = SYNTHESIS_PROMPT.format(work_data=work_data_str)
+    # If we have a pre-extracted risk list, format it for the prompt
+    extracted_risks_block = _format_extracted_risks(extracted_risks or [])
+
+    prompt = SYNTHESIS_PROMPT.format(
+        work_data=work_data_str,
+        extracted_risks=extracted_risks_block,
+    )
     if not has_real_data:
         prompt = FALLBACK_PROMPT
 
     messages = [
-        {"role": "system", "content": "You are a senior product operations analyst. Write concise, well-structured stakeholder updates."},
+        {
+            "role": "system",
+            "content": "You are a senior product operations analyst. Write concise, well-structured stakeholder updates.",
+        },
         {"role": "user", "content": prompt},
     ]
 
@@ -193,7 +331,11 @@ def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
                 max_tokens=800,
             )
     except Exception as exc:
-        logger.error("LLM call failed: %s", exc)
+        # Some provider errors (e.g. Groq 400s) echo the request body in the
+        # exception, which would leak Notion titles / sensitive data. Scrub
+        # the message before logging.
+        safe_exc = redact.redact_secrets(str(exc))
+        logger.error("LLM call failed: %s", safe_exc)
         return SynthesizedUpdate(
             highlights=["[Update pending — data collection in progress]"],
             risks=["No material risks this week."],
@@ -202,6 +344,16 @@ def synthesize(data: AggregatedData, config=None) -> SynthesizedUpdate:
         )
 
     update = _parse_synthesis(raw_output, has_real_data)
+    # Defence in depth: scrub any secret-shaped strings the LLM echoed back
+    # before persisting / sending. The source-side filters should have caught
+    # obvious cases; this is a backstop in case a Notion title didn't match
+    # the substring filter but still contains a key.
+    update = SynthesizedUpdate(
+        highlights=[redact.redact_secrets(h) for h in update.highlights],
+        risks=[redact.redact_secrets(r) for r in update.risks],
+        next_week=[redact.redact_secrets(n) for n in update.next_week],
+        raw_email_body=redact.redact_secrets(update.raw_email_body),
+    )
     return update
 
 
@@ -209,32 +361,98 @@ def _parse_synthesis(raw: str, has_real_data: bool) -> SynthesizedUpdate:
     """
     Parse LLM output into a SynthesizedUpdate.
     Handles: full 3-section structured output, partial output, or unexpected format.
+
+    Section headers are detected in both ALL-CAPS ("HIGHLIGHTS") and sentence-case
+    ("What shipped", "What's at risk", "What's next"). The opening greeting line
+    ("Hi,", "Hey team,") is captured as the first highlight so it survives into
+    the email opening.
     """
     highlights: list[str] = []
     risks: list[str] = []
     next_week: list[str] = []
 
     current_section = "highlights"
+
+    # Sentence-case header patterns (in addition to ALL-CAPS detection below)
+    highlights_headers = (
+        "what shipped",
+        "what we shipped",
+        "shipped",
+        "highlights",
+        "this week",
+        "wins",
+        "what we did",
+    )
+    risks_headers = (
+        "what's at risk",
+        "whats at risk",
+        "at risk",
+        "risks",
+        "blockers",
+        "concerns",
+        "what's blocking us",
+    )
+    next_week_headers = (
+        "what's next",
+        "whats next",
+        "next week",
+        "up next",
+        "coming up",
+        "next",
+        "looking ahead",
+        "week ahead",
+    )
+
     for line in raw.strip().split("\n"):
         line = line.strip()
         if not line or line.startswith("---"):
             continue
 
-        # Section header detection
         upper = line.upper()
+        lowered = line.lower().rstrip(" :—-")
+
+        # ALL-CAPS header detection (back-compat)
         if "HIGHLIGHT" in upper and not upper.startswith("#"):
             current_section = "highlights"
             continue
-        elif any(k in upper for k in ["RISK", "BLOCKER", "CONCERN"]) and not upper.startswith("#"):
+        if any(k in upper for k in ["RISK", "BLOCKER", "CONCERN"]) and not upper.startswith("#"):
             current_section = "risks"
             continue
-        elif any(k in upper for k in ["NEXT", "COMING", "WEEK AHEAD"]) and not upper.startswith("#"):
+        if any(k in upper for k in ["NEXT", "COMING", "WEEK AHEAD"]) and not upper.startswith("#"):
             current_section = "next_week"
             continue
 
+        # Sentence-case header detection — only treat as a header if the line is
+        # short (so we don't catch bullets that happen to start with those words).
+        if len(line) < 40 and lowered in highlights_headers:
+            current_section = "highlights"
+            continue
+        if len(line) < 40 and lowered in risks_headers:
+            current_section = "risks"
+            continue
+        if len(line) < 40 and lowered in next_week_headers:
+            current_section = "next_week"
+            continue
+
+        # Skip a bare greeting line — we'll add a real one in the formatter
+        if line.lower().rstrip(" ,!.") in (
+            "hi",
+            "hey",
+            "hello",
+            "hi there",
+            "hey team",
+            "hi all",
+            "team",
+        ):
+            continue
+
         # Content line
-        cleaned = line.lstrip("•-*·").strip()
+        cleaned = line.lstrip("•-*·–—").strip()
         if not cleaned:
+            continue
+
+        # Drop bullet content that is literally just the section header again
+        if cleaned.lower().rstrip(" :.") in highlights_headers + risks_headers + next_week_headers:
             continue
 
         if current_section == "highlights":
@@ -244,7 +462,7 @@ def _parse_synthesis(raw: str, has_real_data: bool) -> SynthesizedUpdate:
         elif current_section == "next_week":
             next_week.append(cleaned)
 
-    # Ensure we have at least something
+    # Ensure we have at least something in each section
     if not highlights:
         highlights = ["[No highlights generated — check data sources]"]
     if not risks:
@@ -258,36 +476,3 @@ def _parse_synthesis(raw: str, has_real_data: bool) -> SynthesizedUpdate:
         next_week=next_week,
         raw_email_body=raw,
     )
-
-
-# ============================================================
-# CLI
-# ============================================================
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-
-    # Load data from file (written by data_aggregator.py)
-    data_path = Path(__file__).parent.parent / "data" / "aggregated_output.json"
-
-    if not data_path.exists():
-        print(f"Run data_aggregator.py first to generate {data_path}")
-        sys.exit(1)
-
-    from insightpulse.data_aggregator import aggregate
-
-    data = aggregate()
-
-    update = synthesize(data)
-
-    subject, body = update.to_email()
-    print("\n=== GENERATED EMAIL ===")
-    print(f"SUBJECT: {subject}\n")
-    print(body)
-
-
-def _parse_dt(val) -> "datetime":
-    from datetime import datetime
-    if isinstance(val, datetime):
-        return val
-    return datetime.fromisoformat(str(val).replace("Z", "+00:00"))

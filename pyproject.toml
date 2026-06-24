@@ -1,0 +1,80 @@
+[build-system]
+requires = ["setuptools>=68", "wheel", "email-validator>=2.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "insightpulse"
+version = "0.2.0"
+description = "Automated stakeholder update pipeline — pulls data from Linear, GitHub, Notion, Stripe, Slack, has an LLM write a structured weekly update, emails it, and logs to Notion."
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "Suhaas"}]
+keywords = ["automation", "stakeholder-updates", "llm", "n8n", "linear", "github", "notion", "product-management", "lead-scoring", "icp"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business",
+    "Topic :: Communications :: Email",
+]
+dependencies = [
+    "requests>=2.31.0",
+    "pydantic>=2.5.0",
+    "python-dotenv>=1.0.0",
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0",
+]
+
+[project.optional-dependencies]
+stripe = ["stripe>=7.0"]
+pandas = ["pandas>=2.0"]
+dev = [
+    "pytest>=7.4.0",
+    "pytest-asyncio>=0.23.0",
+    "responses>=0.24.0",
+    "ruff>=0.4.0",
+    "mypy>=1.8.0",
+    "types-requests>=2.31.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/interfluve-wav/Valeadator"
+Repository = "https://github.com/interfluve-wav/Valeadator"
+Issues = "https://github.com/interfluve-wav/Valeadator/issues"
+
+[project.scripts]
+insightpulse = "insightpulse.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["insightpulse*"]
+
+[tool.setuptools.package-data]
+insightpulse = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "C4", "SIM"]
+ignore = ["E501"]  # line length handled by formatter
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]  # asserts are fine in tests
+
+[tool.mypy]
+python_version = "3.11"
+strict_optional = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
