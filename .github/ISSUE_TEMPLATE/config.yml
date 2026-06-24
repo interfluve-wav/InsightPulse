@@ -1,13 +1,13 @@
 blank_issues_enabled: false
 contact_links:
   - name: 💬 Discussions (questions + ideas)
-    url: https://github.com/your-org/insightpulse/discussions
+    url: https://github.com/interfluve-wav/insightpulse/discussions
     about: Use this for questions, ideas, or to show off what you built
   - name: 📖 Documentation
-    url: https://github.com/your-org/insightpulse#readme
+    url: https://github.com/interfluve-wav/insightpulse#readme
     about: Start with the README and `make help`
   - name: 🔒 Security issues
-    url: https://github.com/your-org/insightpulse/security/advisories/new
+    url: https://github.com/interfluve-wav/insightpulse/security/advisories/new
     about: Please report security issues privately, not as public issues
 issue_template_body: |
   <!-- Thanks for filing an issue! Please fill out the sections below. -->

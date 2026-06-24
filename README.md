@@ -8,7 +8,7 @@
 [![Ruff](https://img.shields.io/badge/ruff-clean-brightgreen)]()
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![GitHub Sponsors](https://img.shields.io/github/sponsors/your-org)](https://github.com/sponsors/your-org)
+[![GitHub Sponsors](https://img.shields.io/github/sponsors/interfluve-wav)](https://github.com/sponsors/interfluve-wav)
 
 Pulls a week of work from your tools, has an LLM write a structured email, sends it, logs it to Notion.
 
@@ -80,7 +80,7 @@ That's it. Python 3.11+, no other system dependencies. Works on macOS, Linux, Wi
 
 **From source (for development):**
 ```bash
-git clone https://github.com/your-org/insightpulse.git
+git clone https://github.com/interfluve-wav/insightpulse.git
 cd insightpulse
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,pandas]"
@@ -162,38 +162,88 @@ The API token is read from `INSIGHTPULSE_API_TOKEN`. If unset, the server auto-g
 
 ## Architecture
 
+### System flow
+
+```mermaid
+flowchart LR
+    CLI[insightpulse<br/>run] --> P
+    API[insightpulse<br/>serve :8000] --> P
+    WebUI[Web UI<br/>/] --> API
+
+    P[pipeline.py<br/>the engine]
+
+    P --> N[Notion]
+    P --> L[Linear]
+    P --> G[GitHub]
+    P --> S[Slack]
+    P --> St[Stripe]
+
+    N & L & G & S & St --> LLM
+
+    subgraph synthesis [LLM synthesis]
+        LLM[Groq / Fireworks<br/>/ Mistral]
+        Risk[Risk pre-extract<br/>optional]
+        Redact[redact.py<br/>secret scrub]
+    end
+
+    LLM --> Resend[Resend<br/>email send]
+    LLM --> NotionLog[Notion log<br/>sub-page]
+    LLM --> State[(SQLite<br/>state.db)]
 ```
-[insightpulse run]                       [insightpulse serve :8000]
-        │                                          │
-        ▼                                          ▼
-┌──────────────────┐                    ┌──────────────────┐
-│   pipeline.py    │◄───── shares ──────│     api.py       │
-│   (the engine)   │                    │   (HTTP layer)   │
-└────┬─────────────┘                    └────┬─────────────┘
-     │                                       │
-     │    ┌──────────┐  ┌──────────┐         │
-     ├───►│  Notion  │  │  Linear  │         │
-     │    └────┬─────┘  └────┬─────┘         │
-     │    ┌────▼─────┐  ┌────▼─────┐         │
-     ├───►│  GitHub  │  │  Slack   │         │
-     │    └────┬─────┘  └────┬─────┘         │
-     │    ┌────▼─────┐         │             │
-     └───►│ Stripe  │         │             │
-          └────┬─────┘         │             │
-               │               │             │
-               ▼               ▼             ▼
-        ┌──────────────────────────────────────┐
-        │  LLM synthesis (Groq / Fireworks / Mistral)
-        │  + risk pre-extraction (optional)    │
-        │  + output scrubbing (redact.py)       │
-        └────────────────┬─────────────────────┘
-                         │
-              ┌──────────┴──────────┐
-              ▼                     ▼
-        ┌──────────┐         ┌──────────────┐
-        │  Resend  │         │  Notion log  │
-        │  (email) │         │  (sub-page)  │
-        └──────────┘         └──────────────┘
+
+### Module layout
+
+```mermaid
+flowchart TB
+    CLI[cli.py<br/>9 subcommands] --> Pipeline[pipeline.py<br/>run_pipeline]
+    API[api.py<br/>FastAPI + UI] --> Pipeline
+    Init[init.py<br/>wizard] -.-> CLI
+    Demo[demo.py<br/>no-setup] -.-> CLI
+
+    Pipeline --> Agg[data_aggregator.py<br/>5 fetchers]
+    Pipeline --> LLM[llm_synthesizer.py<br/>parse + risk]
+    Pipeline --> State[state.py<br/>SQLite]
+    Pipeline --> Mail[gmail_client.py<br/>Resend / SMTP]
+    Pipeline --> Notion[notion_logger.py<br/>sub-page]
+    Pipeline --> Redact[redact.py<br/>secret scrub]
+
+    Agg --> Sources[Notion / Linear<br/>/ GitHub / Slack / Stripe]
+    LLM --> Providers[Groq / Fireworks<br/>/ Mistral]
+    Mail --> Email[Resend / Gmail]
+    Notion --> LogPage[Notion log DB]
+```
+
+### Data flow for one run
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant CLI
+    participant Pipeline
+    participant Doctor
+    participant Agg
+    participant LLM
+    participant State
+    participant Email as Resend
+    participant Notion
+
+    User->>CLI: insightpulse run
+    CLI->>Pipeline: run_pipeline()
+    Pipeline->>Doctor: run_doctor() (optional preflight)
+    Pipeline->>Agg: aggregate(config)
+    Agg->>Agg: fetch_notion/linear/github/slack/stripe
+    Agg-->>Pipeline: AggregatedData
+    Pipeline->>LLM: synthesize(data, extracted_risks)
+    LLM-->>Pipeline: SynthesizedUpdate
+    Pipeline->>Pipeline: redact_secrets(output)
+    Pipeline->>State: mark_started(period_key)
+    Pipeline->>Email: send_email(subject, body)
+    Pipeline->>Notion: log_to_notion(subject, highlights, ...)
+    Notion-->>Pipeline: page_id
+    Pipeline->>State: mark_completed(period_key, ...)
+    Pipeline-->>CLI: result dict
+    CLI-->>User: Subject + body printed
 ```
 
 One file per concern:
@@ -265,8 +315,8 @@ This project is not affiliated with Linear, GitHub, Notion, Stripe, Slack, Groq,
 
 <div align="center">
 
-**[⭐ Star this repo](https://github.com/your-org/insightpulse)** if InsightPulse saves you time. It helps others find it.
+**[⭐ Star this repo](https://github.com/interfluve-wav/insightpulse)** if InsightPulse saves you time. It helps others find it.
 
-**[💖 Sponsor on GitHub Sponsors](https://github.com/sponsors/your-org)** if you want to support ongoing development.
+**[💖 Sponsor on GitHub Sponsors](https://github.com/sponsors/interfluve-wav)** if you want to support ongoing development.
 
 </div>

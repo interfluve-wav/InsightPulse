@@ -631,7 +631,7 @@ def _build_parser() -> argparse.ArgumentParser:
             "  insightpulse serve --port 9000   # start the web UI\n"
             "  insightpulse score-leads data/leads.csv  # ICP scoring\n"
             "\n"
-            "Documentation: https://github.com/your-org/insightpulse\n"
+            "Documentation: https://github.com/interfluve-wav/insightpulse\n"
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )

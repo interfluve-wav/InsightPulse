@@ -1,57 +1,48 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="920" height="540" viewBox="0 0 920 540" font-family="ui-monospace, 'SF Mono', Menlo, Monaco, 'Cascadia Code', monospace" font-size="13" line-height="1.45">
-  <style>
-    .terminal { fill: #0c0c0c; }
-    .bar { fill: #2d2d2d; }
-    .titlebar-text { fill: #cccccc; font-size: 12px; }
-    .dot-red { fill: #ff5f56; }
-    .dot-yellow { fill: #ffbd2e; }
-    .dot-green { fill: #27c93f; }
-    .prompt { fill: #27c93f; }
-    .cmd { fill: #f0f0f0; }
-    .comment { fill: #6a737d; }
-    .header { fill: #5fafff; font-weight: bold; }
-    .section { fill: #d7af5f; font-weight: bold; }
-    .label { fill: #ff79c6; }
-    .value { fill: #f0f0f0; }
-    .ok { fill: #50fa7b; }
-    .dim { fill: #888; }
-    .bullet { fill: #bd93f9; }
-  </style>
-  <rect class="terminal" width="920" height="540" rx="8"/>
-  <rect class="bar" width="920" height="28" rx="8"/>
-  <rect class="bar" y="20" width="920" height="8"/>
-  <circle class="dot-red" cx="18" cy="14" r="6"/>
-  <circle class="dot-yellow" cx="38" cy="14" r="6"/>
-  <circle class="dot-green" cx="58" cy="14" r="6"/>
-  <text class="titlebar-text" x="460" y="18" text-anchor="middle">insightpulse — demo</text>
-  <g transform="translate(20, 50)">
-    <text class="prompt">$ </text>
-    <text class="cmd" x="14">insightpulse demo</text>
-    <text class="dim" x="0" y="20">No API keys, no setup, no network calls. Sample data.</text>
-    <text class="section" x="0" y="50">Sources</text>
-    <text class="dim" x="0" y="68">─────────────────────</text>
-    <text x="0" y="92"><tspan class="label">Linear  </tspan><tspan class="value"> 3  </tspan><tspan class="dim">issues completed this week</tspan></text>
-    <text x="0" y="108"><tspan class="label">GitHub  </tspan><tspan class="value"> 2  </tspan><tspan class="dim">PRs merged this week</tspan></text>
-    <text x="0" y="124"><tspan class="label">Notion  </tspan><tspan class="value"> 4  </tspan><tspan class="dim">pages updated this week</tspan></text>
-    <text x="0" y="140"><tspan class="label">Stripe  </tspan><tspan class="value"> 1  </tspan><tspan class="dim">new customer (7) · MRR $18,420</tspan></text>
-    <text class="section" x="0" y="170">Generated update</text>
-    <text class="dim" x="0" y="188">─────────────────────</text>
-    <text class="cmd" x="0" y="210">Subject:  Update from the team — week of Jun 22</text>
-    <text class="cmd" x="0" y="234">Hi,</text>
-    <text class="cmd" x="0" y="250">Solid shipping week. Big feature out the door, two PRs merged,</text>
-    <text class="cmd" x="0" y="266">and we finished the Q2 retro writeup.</text>
-    <text class="section" x="0" y="290">What shipped</text>
-    <text x="0" y="308"><tspan class="bullet">  — </tspan><tspan class="value">Shipped the new dashboard layout (ENG-142)</tspan></text>
-    <text x="0" y="324"><tspan class="bullet">  — </tspan><tspan class="value">Fixed the auth race condition (ENG-156)</tspan></text>
-    <text x="0" y="340"><tspan class="bullet">  — </tspan><tspan class="value">Merged auth middleware refactor (#482) + Sentry (#491)</tspan></text>
-    <text class="section" x="0" y="364">What's at risk</text>
-    <text x="0" y="382"><tspan class="bullet">  — </tspan><tspan class="value">Billing migration to Stripe v2 still in progress (ENG-161)</tspan></text>
-    <text class="section" x="0" y="406">What's next</text>
-    <text x="0" y="424"><tspan class="bullet">  — </tspan><tspan class="value">Wrap the Stripe v2 migration by end of next week</tspan></text>
-    <text x="0" y="440"><tspan class="bullet">  — </tspan><tspan class="value">Postmortem from June 10 auth outage needs review</tspan></text>
-    <text x="0" y="456"><tspan class="bullet">  — </tspan><tspan class="value">Kick off the H2 roadmap items in planning</tspan></text>
-    <text class="cmd" x="0" y="478">— the team</text>
-    <text class="ok" x="0" y="506">✓ No setup, no API keys, no network. Just `insightpulse demo`.</text>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="528" viewBox="0 0 920 528" font-family="monospace" font-size="12">
+<style>
+  rect.bg { fill: #1e1f29; }
+  rect.bar { fill: #2d2d2d; }
+  text.title { fill: #cccccc; font-size: 12px; }
+  text.l { fill: #f8f8f2; }
+  .c-30 { fill: #f8f8f2; }
+.c-31 { fill: #ff5555; }
+.c-32 { fill: #50fa7b; }
+.c-33 { fill: #ffb86c; }
+.c-34 { fill: #6272a4; }
+.c-35 { fill: #ff79c6; }
+.c-36 { fill: #8be9fd; }
+.c-37 { fill: #f8f8f2; }
+.c-90 { fill: #6272a4; }
+.c-91 { fill: #ff6e6e; }
+.c-92 { fill: #69ff94; }
+.c-93 { fill: #ffffa5; }
+.c-94 { fill: #d6acff; }
+.c-95 { fill: #ff92df; }
+.c-96 { fill: #a4ffff; }
+.c-97 { fill: #ffffff; }
+</style>
+<rect class="bg" width="920" height="528" rx="8"/>
+<rect class="bar" width="920" height="28" rx="8"/>
+<rect y="20" width="920" height="8" fill="#2d2d2d"/>
+<circle cx="18" cy="14" r="6" fill="#ff5f56"/>
+<circle cx="38" cy="14" r="6" fill="#ffbd2e"/>
+<circle cx="58" cy="14" r="6" fill="#27c93f"/>
+<text class="title" x="460" y="18" text-anchor="middle">insightpulse demo</text>
+<text x="20" y="44" class="l">insightpulse demo</text>
+<text x="20" y="78" class="l">════════════════════════════════════════════════════════════════════════</text>
+<text x="20" y="95" class="l">║                         InsightPulse — demo                         ║</text>
+<text x="20" y="112" class="l">════════════════════════════════════════════════════════════════════════</text>
+<text x="20" y="163" class="l">  No API keys, no setup, no network calls.</text>
+<text x="20" y="180" class="l">  Showing you what a real run looks like.</text>
+<text x="20" y="231" class="l">Sources</text>
+<text x="20" y="248" class="l">───────</text>
+<text x="20" y="282" class="l">  Linear:       3  issues completed this week</text>
+<text x="20" y="299" class="l">  GitHub:       2  PRs merged this week</text>
+<text x="20" y="316" class="l">  Notion:       4  pages updated this week</text>
+<text x="20" y="333" class="l">  Stripe:       1  new customer (7) · MRR $18,420</text>
+<text x="20" y="384" class="l">Generated update</text>
+<text x="20" y="401" class="l">────────────────</text>
+<text x="20" y="452" class="l">  Subject:  Update from the team — week of Jun 22</text>
+<text x="20" y="486" class="l">  Hi,</text>
 </svg>
