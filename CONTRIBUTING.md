@@ -7,8 +7,8 @@ covers the workflow, conventions, and how to get your PR merged.
 
 ```bash
 # 1. Fork & clone
-git clone https://github.com/your-fork/Valeadator.git
-cd Valeadator
+git clone https://github.com/your-fork/InsightPulse.git
+cd InsightPulse
 
 # 2. Install with dev dependencies
 python3 -m venv .venv && source .venv/bin/activate

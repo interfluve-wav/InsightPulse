@@ -44,9 +44,9 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/interfluve-wav/Valeadator"
-Repository = "https://github.com/interfluve-wav/Valeadator"
-Issues = "https://github.com/interfluve-wav/Valeadator/issues"
+Homepage = "https://github.com/interfluve-wav/InsightPulse"
+Repository = "https://github.com/interfluve-wav/InsightPulse"
+Issues = "https://github.com/interfluve-wav/InsightPulse/issues"
 
 [project.scripts]
 insightpulse = "insightpulse.cli:main"
