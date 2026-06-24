@@ -24,6 +24,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from insightpulse.version import __version__
+
 logger = logging.getLogger(__name__)
 
 # Optional collaborators. state.py and doctor.py are owned by another sub-agent;
@@ -121,7 +123,7 @@ app = FastAPI(
         "LLM synthesizes a structured weekly update → "
         "sends via email and logs to Notion."
     ),
-    version="0.2.0",
+    version=__version__,
 )
 
 # ---------- Web UI ----------

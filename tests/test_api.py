@@ -97,7 +97,7 @@ def test_api_health_skips_auth():
     with TestClient(api.app) as c:
         r = c.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "version": "0.2.0"}
+    assert r.json() == {"status": "ok", "version": "0.3.0"}
 
 
 # ---------------------------------------------------------------------
@@ -162,7 +162,7 @@ def test_app_metadata():
     from insightpulse import api
 
     assert api.app.title == "InsightPulse"
-    assert api.app.version == "0.2.0"
+    assert api.app.version == "0.3.0"
 
 
 # ---------------------------------------------------------------------
