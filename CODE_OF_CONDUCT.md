@@ -59,9 +59,16 @@ representative at an online or offline event.
 ## Enforcement
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-**insightpulse-conduct@interfluve-wav.example** (replace with the real contact
-address — see the publishing checklist below).
+reported to the community leaders responsible for enforcement.
+
+> **Contact method:** the address below is **not yet provisioned** —
+> `insightpulse-conduct@interfluve-wav.example`. Until a real address is
+> configured, please open a GitHub issue at
+> <https://github.com/interfluve-wav/InsightPulse/issues/new> with the
+> `coc-report` label (public), or contact a maintainer directly through
+> their GitHub profile (private). See the
+> [publishing checklist](#publishing-checklist-resolve-before-tagging-v030)
+> below.
 
 All complaints will be reviewed and investigated promptly and fairly.
 
