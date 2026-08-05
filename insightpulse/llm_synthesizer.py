@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import random
+import time
 
 import requests
 
@@ -27,6 +30,112 @@ FIREWORKS_BASE = "https://api.fireworks.ai/inference/v1"
 MISTRAL_BASE = "https://api.mistral.ai/v1"
 GROQ_BASE = "https://api.groq.com/openai/v1"
 
+# ----- Retry / timeout tuning -----
+DEFAULT_TIMEOUT = 30
+DEFAULT_MAX_ATTEMPTS = 3
+# Status codes worth retrying: rate limits and transient upstream failures.
+RETRY_STATUS_CODES = frozenset({408, 409, 425, 429, 500, 502, 503, 504})
+
+
+def _timeout() -> int:
+    """Per-request timeout in seconds (``INSIGHTPULSE_LLM_TIMEOUT``)."""
+    try:
+        return max(1, int(os.getenv("INSIGHTPULSE_LLM_TIMEOUT", "") or DEFAULT_TIMEOUT))
+    except ValueError:
+        return DEFAULT_TIMEOUT
+
+
+def _max_attempts() -> int:
+    """Total attempts per call, including the first (``INSIGHTPULSE_LLM_MAX_ATTEMPTS``)."""
+    try:
+        return max(1, int(os.getenv("INSIGHTPULSE_LLM_MAX_ATTEMPTS", "") or DEFAULT_MAX_ATTEMPTS))
+    except ValueError:
+        return DEFAULT_MAX_ATTEMPTS
+
+
+def _retry_after_seconds(resp: requests.Response | None) -> float | None:
+    """Parse a ``Retry-After`` header (seconds form) if the provider sent one."""
+    if resp is None:
+        return None
+    raw = resp.headers.get("Retry-After") if getattr(resp, "headers", None) else None
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(str(raw).strip()))
+    except (TypeError, ValueError):
+        return None
+
+
+def _sleep_for_attempt(attempt: int, resp: requests.Response | None) -> None:
+    """Sleep before the next attempt: honour Retry-After, else exponential backoff."""
+    hinted = _retry_after_seconds(resp)
+    if hinted is not None:
+        delay = min(hinted, 30.0)
+    else:
+        # 1s, 2s, 4s ... plus jitter so parallel runs don't sync up.
+        delay = min(2.0 ** (attempt - 1), 8.0) + random.uniform(0, 0.25)
+    logger.info("Retrying LLM call in %.1fs (attempt %d failed)", delay, attempt)
+    time.sleep(delay)
+
+
+def _post_chat_completion(
+    *,
+    url: str,
+    model: str,
+    messages: list[dict],
+    api_key: str,
+    temperature: float,
+    max_tokens: int,
+) -> str:
+    """POST to an OpenAI-compatible /chat/completions endpoint, with retries.
+
+    Retries on connection/timeout errors and on the status codes in
+    :data:`RETRY_STATUS_CODES` using exponential backoff with jitter, honouring a
+    ``Retry-After`` header when the provider supplies one. 4xx responses that are
+    not rate limits (e.g. 401 bad key, 400 bad request) fail immediately — there
+    is nothing to gain from retrying those.
+
+    Raises:
+        requests.HTTPError / requests.RequestException: if every attempt fails.
+    """
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+    }
+
+    attempts = _max_attempts()
+    timeout = _timeout()
+    last_exc: Exception | None = None
+
+    for attempt in range(1, attempts + 1):
+        resp = None
+        try:
+            resp = requests.post(url, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()["choices"][0]["message"]["content"]
+        except requests.HTTPError as exc:
+            last_exc = exc
+            status = getattr(resp, "status_code", None)
+            if status not in RETRY_STATUS_CODES or attempt == attempts:
+                raise
+            logger.warning("LLM call got HTTP %s (attempt %d/%d)", status, attempt, attempts)
+        except (requests.ConnectionError, requests.Timeout) as exc:
+            last_exc = exc
+            if attempt == attempts:
+                raise
+            logger.warning("LLM call %s (attempt %d/%d)", type(exc).__name__, attempt, attempts)
+        _sleep_for_attempt(attempt, resp)
+
+    # Defensive: the loop either returns or raises, but keep mypy and future
+    # refactors honest.
+    raise last_exc if last_exc else RuntimeError("LLM call failed with no exception recorded")
+
 
 # ----- Fireworks -----
 def _call_fireworks(
@@ -37,20 +146,17 @@ def _call_fireworks(
     max_tokens: int = 800,
 ) -> str:
     """Call Fireworks AI chat completion (OpenAI-compatible endpoint)."""
-    url = f"{FIREWORKS_BASE}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": f"accounts/fireworks/models/{model}",
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    resp = requests.post(url, headers=headers, json=payload, timeout=30)
-    resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"]
+    # Fireworks wants the fully-qualified account path; callers pass the bare
+    # model name, but tolerate an already-qualified one.
+    qualified = model if model.startswith("accounts/") else f"accounts/fireworks/models/{model}"
+    return _post_chat_completion(
+        url=f"{FIREWORKS_BASE}/chat/completions",
+        model=qualified,
+        messages=messages,
+        api_key=api_key,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
 
 
 # ----- Mistral -----
@@ -62,20 +168,14 @@ def _call_mistral(
     max_tokens: int = 800,
 ) -> str:
     """Call Mistral AI chat completion."""
-    url = f"{MISTRAL_BASE}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    resp = requests.post(url, headers=headers, json=payload, timeout=30)
-    resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"]
+    return _post_chat_completion(
+        url=f"{MISTRAL_BASE}/chat/completions",
+        model=model,
+        messages=messages,
+        api_key=api_key,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
 
 
 # ----- Groq -----
@@ -87,20 +187,14 @@ def _call_groq(
     max_tokens: int = 800,
 ) -> str:
     """Call Groq chat completion (OpenAI-compatible endpoint)."""
-    url = f"{GROQ_BASE}/chat/completions"
-    headers = {
-        "Authorization": f"Bearer {api_key}",
-        "Content-Type": "application/json",
-    }
-    payload = {
-        "model": model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    resp = requests.post(url, headers=headers, json=payload, timeout=30)
-    resp.raise_for_status()
-    return resp.json()["choices"][0]["message"]["content"]
+    return _post_chat_completion(
+        url=f"{GROQ_BASE}/chat/completions",
+        model=model,
+        messages=messages,
+        api_key=api_key,
+        temperature=temperature,
+        max_tokens=max_tokens,
+    )
 
 
 def _format_work_data(data: AggregatedData) -> str:

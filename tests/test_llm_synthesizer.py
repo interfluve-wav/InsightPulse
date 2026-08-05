@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from unittest.mock import patch
 
+import pytest
+
 # ============================================================
 # _parse_synthesis — section header detection
 # ============================================================
@@ -189,3 +191,154 @@ def test_pre_extract_risks_tolerates_prose_wrapped_json(monkeypatch):
 
     assert len(risks) == 1
     assert risks[0]["title"] == "Stale PR"
+
+
+# ============================================================
+# _post_chat_completion — retry / backoff behaviour
+# ============================================================
+
+
+def _ok_resp(content="hello"):
+    class R:
+        status_code = 200
+        headers: dict = {}
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"choices": [{"message": {"content": content}}]}
+
+    return R()
+
+
+def _err_resp(status, retry_after=None):
+    import requests as _rq
+
+    class R:
+        headers = {"Retry-After": str(retry_after)} if retry_after is not None else {}
+
+        def __init__(self):
+            self.status_code = status
+
+        def raise_for_status(self):
+            raise _rq.HTTPError(f"HTTP {status}", response=self)
+
+        def json(self):
+            return {}
+
+    return R()
+
+
+def test_retries_on_429_then_succeeds(monkeypatch):
+    from insightpulse import llm_synthesizer as ls
+
+    monkeypatch.setattr(ls.time, "sleep", lambda *_: None)
+    responses = [_err_resp(429), _err_resp(503), _ok_resp("recovered")]
+
+    with patch("insightpulse.llm_synthesizer.requests.post", side_effect=responses) as mock_post:
+        out = ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+
+    assert out == "recovered"
+    assert mock_post.call_count == 3
+
+
+def test_does_not_retry_on_401(monkeypatch):
+    """Auth failures are terminal — retrying just burns time."""
+    import requests as _rq
+
+    from insightpulse import llm_synthesizer as ls
+
+    monkeypatch.setattr(ls.time, "sleep", lambda *_: None)
+
+    with (
+        patch(
+            "insightpulse.llm_synthesizer.requests.post",
+            side_effect=[_err_resp(401), _ok_resp()],
+        ) as mock_post,
+        pytest.raises(_rq.HTTPError),
+    ):
+        ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+
+    assert mock_post.call_count == 1
+
+
+def test_gives_up_after_max_attempts(monkeypatch):
+    import requests as _rq
+
+    from insightpulse import llm_synthesizer as ls
+
+    monkeypatch.setattr(ls.time, "sleep", lambda *_: None)
+    monkeypatch.setenv("INSIGHTPULSE_LLM_MAX_ATTEMPTS", "2")
+
+    with (
+        patch(
+            "insightpulse.llm_synthesizer.requests.post",
+            side_effect=[_err_resp(500), _err_resp(500)],
+        ) as mock_post,
+        pytest.raises(_rq.HTTPError),
+    ):
+        ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+
+    assert mock_post.call_count == 2
+
+
+def test_retries_on_connection_error(monkeypatch):
+    import requests as _rq
+
+    from insightpulse import llm_synthesizer as ls
+
+    monkeypatch.setattr(ls.time, "sleep", lambda *_: None)
+
+    with patch(
+        "insightpulse.llm_synthesizer.requests.post",
+        side_effect=[_rq.ConnectionError("boom"), _ok_resp("ok-after-retry")],
+    ) as mock_post:
+        out = ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+
+    assert out == "ok-after-retry"
+    assert mock_post.call_count == 2
+
+
+def test_retry_after_header_is_honoured(monkeypatch):
+    from insightpulse import llm_synthesizer as ls
+
+    slept: list[float] = []
+    monkeypatch.setattr(ls.time, "sleep", lambda s: slept.append(s))
+
+    with patch(
+        "insightpulse.llm_synthesizer.requests.post",
+        side_effect=[_err_resp(429, retry_after=7), _ok_resp()],
+    ):
+        ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+
+    assert slept == [7.0]
+
+
+def test_fireworks_model_is_qualified_once():
+    """A bare model gets the accounts/ prefix; an already-qualified one is left alone."""
+    from insightpulse import llm_synthesizer as ls
+
+    with patch("insightpulse.llm_synthesizer.requests.post", return_value=_ok_resp()) as mock_post:
+        ls._call_fireworks([{"role": "user", "content": "x"}], "deepseek-v3", "k")
+    assert mock_post.call_args.kwargs["json"]["model"] == "accounts/fireworks/models/deepseek-v3"
+
+    with patch("insightpulse.llm_synthesizer.requests.post", return_value=_ok_resp()) as mock_post:
+        ls._call_fireworks(
+            [{"role": "user", "content": "x"}],
+            "accounts/fireworks/models/llama-v3p1-8b-instruct",
+            "k",
+        )
+    assert (
+        mock_post.call_args.kwargs["json"]["model"]
+        == "accounts/fireworks/models/llama-v3p1-8b-instruct"
+    )
+
+
+def test_timeout_is_configurable(monkeypatch):
+    from insightpulse import llm_synthesizer as ls
+
+    monkeypatch.setenv("INSIGHTPULSE_LLM_TIMEOUT", "5")
+    with patch("insightpulse.llm_synthesizer.requests.post", return_value=_ok_resp()) as mock_post:
+        ls._call_groq([{"role": "user", "content": "x"}], "m", "k")
+    assert mock_post.call_args.kwargs["timeout"] == 5

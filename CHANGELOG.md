@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-08-05
+
+### Fixed
+- **ICP scoring: the `industry_high_value` signal never fired.** `_score_yhat`
+  compared the *company size* bucket (`cs`) against industry names
+  (`Financial Services`, `Web & Internet`), so the condition was structurally
+  impossible to satisfy. On the 100k-lead reference dataset the signal fired
+  **0 times out of 100,000** despite 80,157 leads actually matching, silently
+  voiding 8% of the scoring weight. It now reads the `industry` column.
+  Effect: 4,804 leads are re-tiered and 595 more correctly reach the
+  enterprise tier, which still converts at ~90% (3.96x lift over baseline).
+- **Test suite had a time bomb.** `tests/test_data_aggregator.py` built its
+  config from `Config()`, which defaults to the *current* week, while every
+  fixture hardcoded June 2026 dates. The date-range filters discarded the
+  fixtures and 4 tests began failing the moment that week passed. The period
+  is now pinned to the fixtures' week, and the Notion test derives a lookback
+  window wide enough to stay valid as real time moves on.
+- **Version assertions were hardcoded.** `tests/test_api.py` asserted the
+  literal `"0.3.0"`, so *every* release bump broke CI. Both assertions now
+  compare against `insightpulse.version.__version__`.
+- **`score-leads` printed a wall of `nan%`** when no lead reached the
+  enterprise tier (common on small samples). It now prints an explicit
+  explanation instead of an empty table and NaN percentages.
+- **Fireworks model names could be double-prefixed.** The risk-extraction path
+  passes an already-qualified `accounts/fireworks/models/...` name, which the
+  caller would prefix a second time. The prefix is now applied only when absent.
+
+### Added
+- **Automatic retry with exponential backoff for all LLM calls.** Previously a
+  single transient 429 or 502 destroyed the entire weekly update. Transient
+  failures (408/409/425/429/5xx, connection errors, timeouts) are now retried
+  with exponential backoff plus jitter, honouring a `Retry-After` header when
+  the provider sends one. Auth and bad-request errors (401/400) still fail
+  immediately — retrying those only wastes time.
+  - `INSIGHTPULSE_LLM_TIMEOUT` (default `30`) — per-request timeout, seconds.
+  - `INSIGHTPULSE_LLM_MAX_ATTEMPTS` (default `3`) — total attempts incl. the first.
+- **`httpx` added to the `dev` extra.** `tests/test_api.py` imports
+  `fastapi.testclient`, which requires it; a fresh `pip install -e ".[dev]"`
+  previously could not collect the API tests.
+- 10 new tests covering retry/backoff behaviour, ICP signal correctness, and
+  Fireworks model qualification (128 → 138 passing).
+
+### Changed
+- **Collapsed three byte-identical provider functions into one.** `_call_fireworks`,
+  `_call_mistral`, and `_call_groq` differed only by base URL and model prefix;
+  they now delegate to a shared `_post_chat_completion` helper. The three public
+  names are unchanged, so callers and existing tests are unaffected. This is
+  what makes the retry logic apply uniformly to every provider instead of
+  needing to be written three times.
+
 ## [0.3.0] — 2026-06-24
 
 ### Security

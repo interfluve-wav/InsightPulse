@@ -7,6 +7,8 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from insightpulse.version import __version__
+
 # Re-exported for convenience in tests that need to set the token explicitly.
 TEST_API_TOKEN = "test-bearer-token-min-16chars-please-rotate"
 
@@ -97,7 +99,7 @@ def test_api_health_skips_auth():
     with TestClient(api.app) as c:
         r = c.get("/health")
     assert r.status_code == 200
-    assert r.json() == {"status": "ok", "version": "0.3.0"}
+    assert r.json() == {"status": "ok", "version": __version__}
 
 
 # ---------------------------------------------------------------------
@@ -162,7 +164,7 @@ def test_app_metadata():
     from insightpulse import api
 
     assert api.app.title == "InsightPulse"
-    assert api.app.version == "0.3.0"
+    assert api.app.version == __version__
 
 
 # ---------------------------------------------------------------------

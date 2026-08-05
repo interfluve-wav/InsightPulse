@@ -114,7 +114,10 @@ def _score_yhat(row) -> tuple[float, dict]:
     score += ICP_WEIGHTS_YHAT["company_size_mid_large"] * is_mid_large
     signals["company_size_mid_large"] = bool(is_mid_large)
     high_value = ["Financial Services", "Web & Internet"]
-    is_hv = float(cs in high_value)
+    # NOTE: this deliberately reads `industry`, not `company_size`. The original
+    # implementation compared the company-size bucket against industry names, so
+    # this signal never fired (0/100k on the reference dataset).
+    is_hv = float(str(row.get("industry", "")) in high_value)
     score += ICP_WEIGHTS_YHAT["industry_high_value"] * is_hv
     signals["industry_high_value"] = bool(is_hv)
     return round(score * 100, 1), signals
@@ -262,7 +265,15 @@ def cmd_score_leads(csv_path: str) -> bool:
 
     unconverted_ent = df[(df["converted"] == 0) & (df["tier"] == "enterprise")]
 
-    if fmt == "kaggle":
+    if unconverted_ent.empty:
+        print("TOP ENTERPRISE LEADS — READY FOR OUTREACH")
+        print("-" * 60)
+        print(
+            "  No unconverted enterprise-tier leads in this file.\n"
+            "  Either every high-ICP lead already converted, or the dataset is\n"
+            "  too small / too low-signal to reach the enterprise threshold."
+        )
+    elif fmt == "kaggle":
         top_leads = unconverted_ent.nlargest(10, "icp_score")[
             [
                 "Lead Number",
@@ -302,18 +313,23 @@ def cmd_score_leads(csv_path: str) -> bool:
     if fmt == "kaggle":
         ent = df[df["tier"] == "enterprise"]
         print("ENTERPRISE TIER — SIGNAL BREAKDOWN")
-        print(
-            f"  Working Professional: {ent['What is your current occupation'].eq('Working Professional').mean():.1%}"
-        )
-        print(f"  High Lead Quality:    {ent['Lead Quality'].eq('High in Relevance').mean():.1%}")
-        print(f"  Lead Add Form:        {ent['Lead Origin'].eq('Lead Add Form').mean():.1%}")
-        print(
-            f"  Welingak/Reference:   {ent['Lead Source'].isin(['Welingak Website', 'Reference']).mean():.1%}"
-        )
-        print(
-            f"  Phone Conversation:   {ent['Last Activity'].eq('Had a Phone Conversation').mean():.1%}"
-        )
-        print(f"  SMS Sent:             {ent['Last Activity'].eq('SMS Sent').mean():.1%}")
+        if ent.empty:
+            print("  (no enterprise-tier leads to break down)")
+        else:
+            print(
+                f"  Working Professional: {ent['What is your current occupation'].eq('Working Professional').mean():.1%}"
+            )
+            print(
+                f"  High Lead Quality:    {ent['Lead Quality'].eq('High in Relevance').mean():.1%}"
+            )
+            print(f"  Lead Add Form:        {ent['Lead Origin'].eq('Lead Add Form').mean():.1%}")
+            print(
+                f"  Welingak/Reference:   {ent['Lead Source'].isin(['Welingak Website', 'Reference']).mean():.1%}"
+            )
+            print(
+                f"  Phone Conversation:   {ent['Last Activity'].eq('Had a Phone Conversation').mean():.1%}"
+            )
+            print(f"  SMS Sent:             {ent['Last Activity'].eq('SMS Sent').mean():.1%}")
         print()
 
     base = Path(csv_path).stem

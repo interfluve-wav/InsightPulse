@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,6 +25,18 @@ from insightpulse.models import AggregatedData, WorkItem
 # ============================================================
 
 
+# Fixed period matching the hardcoded dates in the fixtures below (Mon 2026-06-22
+# through Sun 2026-06-28). Config() defaults to the *real* current week, which made
+# every date-filtered fetcher test fail once that week passed. Pin it instead.
+FIXTURE_PERIOD_START = datetime(2026, 6, 22, 0, 0, 0, tzinfo=UTC)
+FIXTURE_PERIOD_END = datetime(2026, 6, 28, 23, 59, 59, tzinfo=UTC)
+
+
+def _lookback_days_covering(moment: datetime) -> int:
+    """Days of lookback needed so a now()-anchored window still includes ``moment``."""
+    return max(14, (datetime.now(UTC) - moment).days + 7)
+
+
 def make_config(**overrides) -> Config:
     c = Config(
         linear=SourceConfig(enabled=False),
@@ -32,6 +44,8 @@ def make_config(**overrides) -> Config:
         notion=SourceConfig(enabled=False),
         stripe=SourceConfig(enabled=False),
         slack=SourceConfig(enabled=False),
+        period_start=FIXTURE_PERIOD_START,
+        period_end=FIXTURE_PERIOD_END,
     )
     for k, v in overrides.items():
         setattr(c, k, v)
@@ -366,6 +380,10 @@ def test_fetch_notion_log_does_not_contain_full_secret_title(caplog):
     config = make_config(
         notion=SourceConfig(enabled=True, api_key="secret_test"),
     )
+    # fetch_notion uses a rolling lookback anchored to datetime.now(), not the
+    # config period, so the window must be wide enough to still include the
+    # fixture's hardcoded last_edited_time as real time moves on.
+    config.notion.extra["lookback_days"] = _lookback_days_covering(FIXTURE_PERIOD_START)
 
     # Notion search returns 2 pages: one sensitive, one safe.
     secret_title = (

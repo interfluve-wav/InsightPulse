@@ -489,3 +489,55 @@ def test_main_unconfigured_suggests_demo(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "Welcome to InsightPulse" in out
     assert "insightpulse demo" in out
+
+
+# ============================================================
+# ICP scoring signals
+# ============================================================
+
+
+def _yhat_row(**overrides):
+    """Build a minimal yhat-format lead row as a pandas Series."""
+    pd = pytest.importorskip("pandas")
+    base = {
+        "attended_webinar": 0,
+        "registered_for_webinar": 0,
+        "completed_form": 0,
+        "visited_pricing": 0,
+        "acquisition_channel": "Organic Search",
+        "company_size": "1-10",
+        "industry": "Furniture",
+    }
+    base.update(overrides)
+    return pd.Series(base)
+
+
+def test_industry_high_value_reads_industry_not_company_size():
+    """Regression: the signal used to compare company_size against industry names,
+    so it never fired. It must key off the `industry` column."""
+    from insightpulse.cli import compute_icp_score
+
+    hv_score, hv_signals = compute_icp_score(_yhat_row(industry="Financial Services"))
+    lv_score, lv_signals = compute_icp_score(_yhat_row(industry="Furniture"))
+
+    assert hv_signals["industry_high_value"] is True
+    assert lv_signals["industry_high_value"] is False
+    assert hv_score > lv_score
+
+
+def test_industry_high_value_not_triggered_by_company_size():
+    """A company_size value must never satisfy the industry signal."""
+    from insightpulse.cli import compute_icp_score
+
+    _, signals = compute_icp_score(_yhat_row(company_size="251-1000", industry="Transportation"))
+    assert signals["industry_high_value"] is False
+    assert signals["company_size_mid_large"] is True
+
+
+def test_company_size_mid_large_uses_ordering():
+    from insightpulse.cli import compute_icp_score
+
+    _, small = compute_icp_score(_yhat_row(company_size="11-50"))
+    _, large = compute_icp_score(_yhat_row(company_size="10001+"))
+    assert small["company_size_mid_large"] is False
+    assert large["company_size_mid_large"] is True
