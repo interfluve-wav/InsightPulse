@@ -5,19 +5,20 @@ Subcommands:
   run            Full pipeline: aggregate → synthesize → send email → log to Notion
     --dry-run    Aggregate + synthesize only (no email, no Notion log)
     --live-test  Mark artefacts with [TEST] for easy cleanup
-  score-leads    ICP-score a lead CSV (offline; requires `pip install pandas`)
-    <csv>        Path to leads CSV
   doctor         Validate env + probe each configured API
   init-log       Create the Notion log database under NOTION_LOG_PAGE_ID
   history        Show past runs from the state store
   serve          Start the FastAPI HTTP service (default port 8000)
   version        Print version and exit
 
+Note: ICP lead scoring (`insightpulse score-leads <csv>`) has been moved
+to a separate package — `pip install leadpulse`. See
+https://github.com/interfluve-wav/LeadPulse.
+
 Usage examples:
   insightpulse                     # full live pipeline
   insightpulse run --dry-run       # aggregate + synthesize only
   insightpulse run --live-test     # full pipeline, [TEST] markers
-  insightpulse score-leads data/leads.csv
   insightpulse doctor
   insightpulse init-log
   insightpulse history --limit 10
@@ -37,308 +38,6 @@ from insightpulse import console
 from insightpulse.version import __version__
 
 logger = logging.getLogger(__name__)
-
-
-# ============================================================
-# ICP Scoring — works fully offline, no API keys needed
-# ============================================================
-# pandas is imported lazily inside run_score_leads() so the online pipeline
-# doesn't require it. Install with: pip install insightpulse[pandas]
-
-# ICP weights for the yhat/demo-lead-scoring dataset (100k leads)
-ICP_WEIGHTS_YHAT = {
-    "attended_webinar": 0.30,
-    "registered_for_webinar": 0.20,
-    "completed_form": 0.10,
-    "visited_pricing": 0.08,
-    "acquisition_channel_paid_leads": 0.12,
-    "company_size_mid_large": 0.12,
-    "industry_high_value": 0.08,
-}
-
-# ICP weights for the Kaggle "Lead Scoring X Education" dataset (9,240 leads)
-ICP_WEIGHTS_KAGGLE = {
-    "working_professional": 0.20,
-    "lead_quality_high": 0.15,
-    "lead_add_form": 0.15,
-    "welingak_reference": 0.10,
-    "had_phone_conversation": 0.10,
-    "sms_sent": 0.08,
-    "total_time_website_high": 0.12,
-    "total_visits_high": 0.05,
-    "activity_score_high": 0.05,
-}
-
-
-def _detect_dataset(df) -> str:
-    """Return 'yhat', 'kaggle', or 'unknown' based on column names."""
-    cols = set(df.columns)
-    if {
-        "attended_webinar",
-        "registered_for_webinar",
-        "acquisition_channel",
-        "company_size",
-    } <= cols:
-        return "yhat"
-    if {
-        "Lead Origin",
-        "Lead Source",
-        "Converted",
-        "What is your current occupation",
-        "Lead Quality",
-    } <= cols:
-        return "kaggle"
-    return "unknown"
-
-
-def _score_yhat(row) -> tuple[float, dict]:
-    signals = {}
-    score = 0.0
-    score += ICP_WEIGHTS_YHAT["attended_webinar"] * float(row.get("attended_webinar", 0))
-    signals["attended_webinar"] = bool(row.get("attended_webinar", 0))
-    score += ICP_WEIGHTS_YHAT["registered_for_webinar"] * float(
-        row.get("registered_for_webinar", 0)
-    )
-    signals["registered_for_webinar"] = bool(row.get("registered_for_webinar", 0))
-    score += ICP_WEIGHTS_YHAT["completed_form"] * float(row.get("completed_form", 0))
-    signals["completed_form"] = bool(row.get("completed_form", 0))
-    score += ICP_WEIGHTS_YHAT["visited_pricing"] * float(row.get("visited_pricing", 0))
-    signals["visited_pricing"] = bool(row.get("visited_pricing", 0))
-    is_paid = float(row.get("acquisition_channel", "") == "Paid Leads")
-    score += ICP_WEIGHTS_YHAT["acquisition_channel_paid_leads"] * is_paid
-    signals["acquisition_channel_paid_leads"] = bool(is_paid)
-    cs = str(row.get("company_size", ""))
-    cs_order = ["1-10", "11-50", "51-100", "101-250", "251-1000", "1000-10000", "10001+"]
-    cs_idx = cs_order.index(cs) if cs in cs_order else -1
-    is_mid_large = float(cs_idx >= 3)
-    score += ICP_WEIGHTS_YHAT["company_size_mid_large"] * is_mid_large
-    signals["company_size_mid_large"] = bool(is_mid_large)
-    high_value = ["Financial Services", "Web & Internet"]
-    # NOTE: this deliberately reads `industry`, not `company_size`. The original
-    # implementation compared the company-size bucket against industry names, so
-    # this signal never fired (0/100k on the reference dataset).
-    is_hv = float(str(row.get("industry", "")) in high_value)
-    score += ICP_WEIGHTS_YHAT["industry_high_value"] * is_hv
-    signals["industry_high_value"] = bool(is_hv)
-    return round(score * 100, 1), signals
-
-
-def _score_kaggle(row) -> tuple[float, dict]:
-    signals = {}
-    score = 0.0
-    w = ICP_WEIGHTS_KAGGLE
-
-    occ = str(row.get("What is your current occupation", ""))
-    is_wp = float(occ == "Working Professional")
-    score += w["working_professional"] * is_wp
-    signals["working_professional"] = bool(is_wp)
-
-    lq = str(row.get("Lead Quality", ""))
-    is_hq = float(lq == "High in Relevance")
-    is_mq = float(lq == "Might be")
-    score += w["lead_quality_high"] * is_hq
-    score += w["lead_quality_high"] * 0.5 * is_mq
-    signals["lead_quality_high"] = bool(is_hq or is_mq)
-
-    origin = str(row.get("Lead Origin", ""))
-    is_laf = float(origin == "Lead Add Form")
-    score += w["lead_add_form"] * is_laf
-    signals["lead_add_form"] = bool(is_laf)
-
-    src = str(row.get("Lead Source", ""))
-    is_wr = float(src in ("Welingak Website", "Reference"))
-    score += w["welingak_reference"] * is_wr
-    signals["welingak_reference"] = bool(is_wr)
-
-    act = str(row.get("Last Activity", ""))
-    is_pho = float(act == "Had a Phone Conversation")
-    is_sms = float(act == "SMS Sent")
-    score += w["had_phone_conversation"] * is_pho
-    score += w["sms_sent"] * is_sms
-    signals["had_phone_conversation"] = bool(is_pho)
-    signals["sms_sent"] = bool(is_sms)
-
-    try:
-        time_secs = float(row.get("Total Time Spent on Website", 0) or 0)
-        score += w["total_time_website_high"] * min(time_secs / 1000, 1.0)
-        signals["total_time_website_high"] = time_secs > 500
-    except (ValueError, TypeError):
-        signals["total_time_website_high"] = False
-
-    try:
-        visits = float(row.get("TotalVisits", 0) or 0)
-        score += w["total_visits_high"] * min(visits / 10, 1.0)
-        signals["total_visits_high"] = visits >= 5
-    except (ValueError, TypeError):
-        signals["total_visits_high"] = False
-
-    try:
-        a_score = float(row.get("Asymmetrique Activity Score", 0) or 0)
-        score += w["activity_score_high"] * min(a_score / 15, 1.0)
-        signals["activity_score_high"] = a_score >= 12
-    except (ValueError, TypeError):
-        signals["activity_score_high"] = False
-
-    return round(score * 100, 1), signals
-
-
-def compute_icp_score(row) -> tuple[float, dict]:
-    """Score a lead row. Dataset format is auto-detected."""
-    cols = set(row.index)
-    if {
-        "attended_webinar",
-        "registered_for_webinar",
-        "acquisition_channel",
-        "company_size",
-    } <= cols:
-        return _score_yhat(row)
-    if {
-        "Lead Origin",
-        "Lead Source",
-        "Converted",
-        "What is your current occupation",
-        "Lead Quality",
-    } <= cols:
-        return _score_kaggle(row)
-    raise ValueError(f"Unknown dataset format. Columns: {list(row.index[:8])}...")
-
-
-def cmd_score_leads(csv_path: str) -> bool:
-    """ICP-score a lead CSV and print summary + top leads + email draft."""
-    import pandas as pd  # Lazy import — only this command needs it
-
-    print(f"📊 Loading leads from: {csv_path}")
-    df = pd.read_csv(csv_path, low_memory=False)
-    print(f"   Loaded {len(df):,} leads\n")
-
-    fmt = _detect_dataset(df)
-    print(f"🔍 Dataset format: {fmt}")
-
-    if "Converted" in df.columns:
-        df["converted"] = (
-            df["Converted"].astype(str).str.strip().map({"1": 1, "0": 0, "yes": 1, "no": 0})
-        )
-
-    # Drop output columns from a previous scoring run so they don't get treated as signals
-    for col in ["icp_score", "tier"]:
-        if col in df.columns:
-            df.drop(columns=[col], inplace=True)
-            print(f"   ℹ️  Dropped pre-existing '{col}' column (will be recomputed)")
-
-    print("🎯 Computing ICP scores...")
-    results = df.apply(lambda row: compute_icp_score(row), axis=1, result_type="expand")
-    df["icp_score"] = results[0]
-
-    empty = df["icp_score"].isna()
-    if empty.any():
-        df.loc[empty, "icp_score"] = 0.0
-        print(f"   ⚠️  {empty.sum()} rows with no recognised signals — scored as 0")
-
-    print(f"   Score range: {df['icp_score'].min():.0f} – {df['icp_score'].max():.0f}")
-    print(f"   Mean: {df['icp_score'].mean():.1f}  |  Median: {df['icp_score'].median():.1f}\n")
-
-    if fmt == "kaggle":
-        df["tier"] = df["icp_score"].apply(
-            lambda s: "enterprise" if s >= 50 else ("mid-market" if s >= 25 else "smb")
-        )
-    else:
-        df["tier"] = df["icp_score"].apply(
-            lambda s: "enterprise" if s >= 60 else ("mid-market" if s >= 30 else "smb")
-        )
-
-    overall_conv = df["converted"].mean()
-    print("=" * 60)
-    print(f"{'TIER':<15} {'N':>8}  {'AVG_ICP':>8}  {'CONV_RATE':>10}  {'LIFT':>6}")
-    print("-" * 60)
-    for tier in ["enterprise", "mid-market", "smb"]:
-        subset = df[df["tier"] == tier]
-        if len(subset) == 0:
-            continue
-        conv = subset["converted"].mean()
-        lift = conv / max(overall_conv, 0.001)
-        print(
-            f"{tier:<15} {len(subset):>8,}  {subset['icp_score'].mean():>8.1f}  "
-            f"{conv:>10.1%}  {lift:>5.1f}x"
-        )
-    print("=" * 60)
-    print()
-
-    unconverted_ent = df[(df["converted"] == 0) & (df["tier"] == "enterprise")]
-
-    if unconverted_ent.empty:
-        print("TOP ENTERPRISE LEADS — READY FOR OUTREACH")
-        print("-" * 60)
-        print(
-            "  No unconverted enterprise-tier leads in this file.\n"
-            "  Either every high-ICP lead already converted, or the dataset is\n"
-            "  too small / too low-signal to reach the enterprise threshold."
-        )
-    elif fmt == "kaggle":
-        top_leads = unconverted_ent.nlargest(10, "icp_score")[
-            [
-                "Lead Number",
-                "Lead Origin",
-                "Lead Source",
-                "Last Activity",
-                "What is your current occupation",
-                "icp_score",
-            ]
-        ]
-        print("TOP 10 ENTERPRISE LEADS — READY FOR OUTREACH")
-        print(
-            f"{'#':<3} {'LEAD_ID':>12}  {'ORIGIN':<20} {'SOURCE':<20} {'LAST ACTIVITY':<25} {'ICP':>5}"
-        )
-        print("-" * 95)
-        for i, (_, row) in enumerate(top_leads.iterrows(), 1):
-            print(
-                f"  {i:<3} {int(row['Lead Number']):>12}  {str(row['Lead Origin'])[:20]:<20} "
-                f"{str(row['Lead Source'])[:20]:<20} {str(row['Last Activity'])[:25]:<25} {row['icp_score']:>5.0f}"
-            )
-    else:
-        top_leads = unconverted_ent.nlargest(10, "icp_score")[
-            ["name", "mail", "company_size", "acquisition_channel", "industry", "icp_score"]
-        ]
-        print("TOP 10 ENTERPRISE LEADS — READY FOR OUTREACH")
-        print(f"{'#':<3} {'NAME':<25} {'SIZE':<12} {'CHANNEL':<15} {'INDUSTRY':<25} {'ICP':>5}")
-        print("-" * 90)
-        for i, (_, row) in enumerate(top_leads.iterrows(), 1):
-            name = str(row.get("name", ""))[:24]
-            size = str(row.get("company_size", ""))[:11]
-            chan = str(row.get("acquisition_channel", ""))[:14]
-            ind = str(row.get("industry", ""))[:24]
-            print(f"  {i:<3} {name:<25} {size:<12} {chan:<15} {ind:<25} {row['icp_score']:>5.0f}")
-
-    print()
-
-    if fmt == "kaggle":
-        ent = df[df["tier"] == "enterprise"]
-        print("ENTERPRISE TIER — SIGNAL BREAKDOWN")
-        if ent.empty:
-            print("  (no enterprise-tier leads to break down)")
-        else:
-            print(
-                f"  Working Professional: {ent['What is your current occupation'].eq('Working Professional').mean():.1%}"
-            )
-            print(
-                f"  High Lead Quality:    {ent['Lead Quality'].eq('High in Relevance').mean():.1%}"
-            )
-            print(f"  Lead Add Form:        {ent['Lead Origin'].eq('Lead Add Form').mean():.1%}")
-            print(
-                f"  Welingak/Reference:   {ent['Lead Source'].isin(['Welingak Website', 'Reference']).mean():.1%}"
-            )
-            print(
-                f"  Phone Conversation:   {ent['Last Activity'].eq('Had a Phone Conversation').mean():.1%}"
-            )
-            print(f"  SMS Sent:             {ent['Last Activity'].eq('SMS Sent').mean():.1%}")
-        print()
-
-    base = Path(csv_path).stem
-    stem = base[:-7] if base.endswith("_scored") else base
-    out_csv = str(Path(csv_path).parent / f"{stem}_scored.csv")
-    df.to_csv(out_csv, index=False)
-    print(f"\n✅ Saved scored leads → {out_csv}  ({len(df):,} rows)")
-
-    return True
 
 
 # ============================================================
@@ -684,10 +383,6 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_stat.add_argument("--json", dest="as_json", action="store_true", help="Output as JSON")
 
-    # score-leads
-    p_score = sub.add_parser("score-leads", help="ICP-score a lead CSV (offline; needs pandas)")
-    p_score.add_argument("csv", help="Path to leads CSV")
-
     # doctor
     p_doc = sub.add_parser("doctor", help="Validate env + probe each configured API")
     p_doc.add_argument("--json", dest="as_json", action="store_true", help="Output as JSON")
@@ -765,13 +460,21 @@ def main(argv: list[str] | None = None) -> int:
         "demo",
         "run",
         "status",
-        "score-leads",
         "doctor",
         "init-log",
         "history",
         "serve",
         "version",
     ):
+        # Special-case: print a helpful message for the removed score-leads subcommand.
+        if argv[0] == "score-leads":
+            print(
+                "⚠️  `insightpulse score-leads` has moved to its own package.\n"
+                "   Install with: pip install leadpulse\n"
+                "   Then run:     leadpulse score <csv>\n"
+                "   Repo:         https://github.com/interfluve-wav/LeadPulse\n"
+            )
+            return 0
         parser.print_help()
         return 1
 
@@ -797,8 +500,6 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if ok else 1
         if args.command == "status":
             return 0 if cmd_status(as_json=args.as_json) else 1
-        if args.command == "score-leads":
-            return 0 if cmd_score_leads(args.csv) else 1
         if args.command == "doctor":
             return 0 if cmd_doctor(as_json=args.as_json) else 1
         if args.command == "init-log":
