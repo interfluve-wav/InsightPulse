@@ -66,7 +66,6 @@ Most "weekly status update" tools are closed SaaS. InsightPulse is the open-sour
 | **Notion log** | ✅ | ❌ | ✅ | ❌ | ❌ |
 | **LLM-synthesized** | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Customizable output** | ✅ (greeting, sign-off, prompts) | ❌ | Limited | Limited | Limited |
-| **ICP lead scoring** | ✅ (bonus) | ❌ | ❌ | ❌ | ❌ |
 
 ---
 
@@ -132,8 +131,7 @@ insightpulse doctor              # validate env + probe each configured API
 insightpulse history [--limit N] # see past runs
 insightpulse init-log            # create the Notion log database
 insightpulse serve               # start the web UI + API
-insightpulse score-leads <csv>   # ICP lead scoring (offline; needs pandas)
-insightpulse version              # print version
+insightpulse version             # print version
 ```
 
 Run `insightpulse --help` for the full reference with examples.
@@ -275,23 +273,6 @@ Sensitive-content filter on the Notion source: pages whose titles match common s
 
 ---
 
-## ICP lead scoring (bonus)
-
-A bonus feature, included because the same ICP model is useful for sales/marketing teams:
-
-```bash
-# Score any lead CSV
-insightpulse score-leads data/leads.csv
-```
-
-Two dataset formats supported, auto-detected:
-- **yhat 100k** (default) — `attended_webinar`, `company_size`, `industry`, etc.
-- **Kaggle 9.2k** (Lead Scoring X Education) — `Lead Origin`, `Lead Quality`, etc.
-
-Output: tier assignment (Enterprise / Mid-Market / SMB), top-10 outreach list, and a sample email draft.
-
----
-
 ## Documentation
 
 - **[Quick start](#quick-start)** — start here
@@ -302,6 +283,10 @@ Output: tier assignment (Enterprise / Mid-Market / SMB), top-10 outreach list, a
 - **[SECURITY.md](SECURITY.md)** — threat model + reporting
 - **[API_KEYS.md](API_KEYS.md)** — where to get each key
 - **[Makefile](Makefile)** — `make test`, `make lint`, `make serve`, `make docker-run`
+
+## Related projects
+
+- **[LeadPulse](https://github.com/interfluve-wav/LeadPulse)** — offline ICP lead scoring for CSV exports. Previously `insightpulse score-leads <csv>`, now its own package (`pip install leadpulse`).
 
 ---
 

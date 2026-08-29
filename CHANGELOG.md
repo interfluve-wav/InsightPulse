@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **ICP lead scoring has been split into its own package:** [`LeadPulse`](https://github.com/interfluve-wav/LeadPulse).
+  `insightpulse score-leads <csv>` is no longer a subcommand; instead, run
+  `pip install leadpulse` and use `leadpulse score <csv>`. The deprecated
+  subcommand prints a one-line migration message for now. Reasoning: ICP
+  scoring shares zero infrastructure with the weekly-update pipeline
+  (no LLM, no API, no Notion, no email, no state) and the shared CLI
+  diluted the project's positioning. See the new `LeadPulse` repo for the
+  full extraction — it now has its own scoring engine with lenient dataset
+  detection, dataclass-based results, and dedicated tests.
+- Removed `pandas` from optional dependencies (`pip install insightpulse[pandas]`
+  no longer required).
+- Updated `pyproject.toml` keywords to drop `lead-scoring` / `icp` (moved
+  to LeadPulse).
+- README comparison table no longer lists ICP scoring as a feature row.
+- Updated the API architecture diagrams and `examples/` directory
+  (the lead CSV samples moved to LeadPulse).
+
 ## [0.4.0] — 2026-08-05
 
 ### Fixed

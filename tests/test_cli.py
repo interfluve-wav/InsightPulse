@@ -111,65 +111,6 @@ def test_cmd_run_happy_path_prints_email_and_notion(capsys, monkeypatch):
 
 
 # ============================================================
-# 4. cmd_score-leads with a 5-row fixture
-# ============================================================
-
-
-def test_cmd_score_leads_with_minimal_fixture(tmp_path, capsys):
-    """Score a 5-row yhat-format CSV and assert tiers + saved CSV path."""
-    pd = pytest.importorskip("pandas")
-
-    from insightpulse import cli
-
-    csv_path = tmp_path / "leads.csv"
-    df = pd.DataFrame(
-        {
-            "name": ["A", "B", "C", "D", "E"],
-            "mail": ["a@x", "b@x", "c@x", "d@x", "e@x"],
-            "company_size": ["1000-10000", "1-10", "251-1000", "11-50", "1000-10000"],
-            "acquisition_channel": [
-                "Paid Leads",
-                "Organic",
-                "Paid Leads",
-                "Referral",
-                "Paid Leads",
-            ],
-            "industry": [
-                "Financial Services",
-                "Retail",
-                "Web & Internet",
-                "Healthcare",
-                "Financial Services",
-            ],
-            "converted": [0, 0, 1, 0, 0],
-            "attended_webinar": [1, 0, 1, 0, 1],
-            "registered_for_webinar": [1, 0, 1, 0, 1],
-            "completed_form": [1, 0, 1, 0, 1],
-            "visited_pricing": [1, 0, 1, 0, 1],
-        }
-    )
-    df.to_csv(csv_path, index=False)
-
-    ok = cli.cmd_score_leads(str(csv_path))
-    assert ok is True
-
-    out = capsys.readouterr().out
-    # Output contains the tier summary table and the top 10 list header
-    assert "TIER" in out
-    assert "TOP 10 ENTERPRISE LEADS" in out
-    # Saved CSV exists
-    saved = tmp_path / "leads_scored.csv"
-    assert saved.exists()
-    saved_df = pd.read_csv(saved)
-    assert "icp_score" in saved_df.columns
-    assert "tier" in saved_df.columns
-    # The "A" row (Paid Leads + 1000-10000 + Financial Services) should score
-    # into the enterprise tier
-    a_row = saved_df[saved_df["name"] == "A"].iloc[0]
-    assert a_row["tier"] == "enterprise"
-
-
-# ============================================================
 # 5. cmd_init-log with mocked create_log_database
 # ============================================================
 
@@ -491,53 +432,14 @@ def test_main_unconfigured_suggests_demo(tmp_path, monkeypatch, capsys):
     assert "insightpulse demo" in out
 
 
-# ============================================================
-# ICP scoring signals
-# ============================================================
+def test_score_leads_subcommand_routes_to_leadpulse_message(tmp_path, monkeypatch, capsys):
+    """The removed `score-leads` subcommand prints a friendly migration message."""
+    from insightpulse import cli
 
-
-def _yhat_row(**overrides):
-    """Build a minimal yhat-format lead row as a pandas Series."""
-    pd = pytest.importorskip("pandas")
-    base = {
-        "attended_webinar": 0,
-        "registered_for_webinar": 0,
-        "completed_form": 0,
-        "visited_pricing": 0,
-        "acquisition_channel": "Organic Search",
-        "company_size": "1-10",
-        "industry": "Furniture",
-    }
-    base.update(overrides)
-    return pd.Series(base)
-
-
-def test_industry_high_value_reads_industry_not_company_size():
-    """Regression: the signal used to compare company_size against industry names,
-    so it never fired. It must key off the `industry` column."""
-    from insightpulse.cli import compute_icp_score
-
-    hv_score, hv_signals = compute_icp_score(_yhat_row(industry="Financial Services"))
-    lv_score, lv_signals = compute_icp_score(_yhat_row(industry="Furniture"))
-
-    assert hv_signals["industry_high_value"] is True
-    assert lv_signals["industry_high_value"] is False
-    assert hv_score > lv_score
-
-
-def test_industry_high_value_not_triggered_by_company_size():
-    """A company_size value must never satisfy the industry signal."""
-    from insightpulse.cli import compute_icp_score
-
-    _, signals = compute_icp_score(_yhat_row(company_size="251-1000", industry="Transportation"))
-    assert signals["industry_high_value"] is False
-    assert signals["company_size_mid_large"] is True
-
-
-def test_company_size_mid_large_uses_ordering():
-    from insightpulse.cli import compute_icp_score
-
-    _, small = compute_icp_score(_yhat_row(company_size="11-50"))
-    _, large = compute_icp_score(_yhat_row(company_size="10001+"))
-    assert small["company_size_mid_large"] is False
-    assert large["company_size_mid_large"] is True
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+    rc = cli.main(["score-leads", "data/leads.csv"])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "leadpulse" in out.lower()
+    assert "pip install leadpulse" in out
